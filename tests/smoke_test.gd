@@ -66,6 +66,15 @@ func _run() -> void:
 	_check("agachado reduz a altura ~35%", absf(player._shape.height - 1.8 * 0.65) < 0.01, "h=%.2f" % player._shape.height)
 	player.set_posture(0)
 
+	# 5) proteção: capacete nível 3 reduz 57% do dano na cabeça; sem capacete, dano cheio
+	player.hp = 200.0
+	player.equip_armor("helmet", 3)
+	var got: float = player.take_damage(100.0, "head")
+	_check("capacete nível 3 reduz 57% na cabeça", absf(got - 43.0) < 0.01, "dano=%.1f" % got)
+	player.equip_armor("helmet", 0)
+	got = player.take_damage(100.0, "head")
+	_check("sem capacete, dano cheio na cabeça", absf(got - 100.0) < 0.01, "dano=%.1f" % got)
+
 	print("")
 	print("RESULTADO: %s" % ("OK" if _failed == 0 else "%d falha(s)" % _failed))
 	main.queue_free()

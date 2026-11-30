@@ -353,7 +353,8 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	draw_string(font, Vector2(20, 40), ammo, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 20, Color.WHITE)
 	var sight_name: String = Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira"
 	var lines := ["Postura: %s" % ["em pé", "agachado", "deitado"][player.posture_state],
-		"Mira: %s" % sight_name, "Kit médico: %d   Inalador: %d" % [player.medkits, player.inhalers]]
+		"Mira: %s" % sight_name, "Kit médico: %d   Inalador: %d" % [player.medkits, player.inhalers],
+		"Capacete: nível %d (%d)   Colete: nível %d (%d)" % [player.helmet, int(player.helmet_dur), player.vest, int(player.vest_dur)]]
 	for i in lines.size():
 		draw_string(font, Vector2(20, 40 + i * 22), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 	if player.medkit_t > 0.0:

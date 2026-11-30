@@ -25,6 +25,14 @@ const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
 var weapon: WeaponConfig = load("res://resources/rifle_treino.tres") as WeaponConfig
 var posture: PostureConfig = load("res://resources/postura_padrao.tres") as PostureConfig
 var inhalers := 2
+## Proteção: nível 0 (nada) a 4. A redução por região e a durabilidade são referências iniciais e configuráveis.
+const HELMET_HEAD_REDUCTION := [0.0, 0.33, 0.45, 0.57, 0.69]
+const VEST_BODY_REDUCTION := [0.0, 0.15, 0.25, 0.35, 0.45]
+const ARMOR_DURABILITY := [0.0, 70.0, 155.0, 240.0, 325.0]
+var helmet := 0
+var helmet_dur := 0.0
+var vest := 0
+var vest_dur := 0.0
 var _inhale_t := 0.0
 
 var hp := MAX_HP
@@ -282,6 +290,32 @@ func _try_fire() -> void:
 		tgt.take_damage(dmg)
 		var colr := Color(1.0, 0.1, 0.1) if region == "head" else Color(1.0, 0.9, 0.2)
 		damage_popup.emit(cam.unproject_position(hit.position), str(int(round(dmg))), colr)
+
+
+## Dano recebido. Capacete reduz o dano na cabeça e colete reduz o dano no corpo, até a durabilidade acabar.
+## Devolve o dano efetivo. (Ainda não há inimigo que atire no jogador; esta é a regra de cálculo.)
+func take_damage(amount: float, region: String) -> float:
+	var dmg := amount
+	if region == "head" and helmet > 0 and helmet_dur > 0.0:
+		dmg *= 1.0 - HELMET_HEAD_REDUCTION[helmet]
+		helmet_dur = maxf(0.0, helmet_dur - amount)
+	elif region == "body" and vest > 0 and vest_dur > 0.0:
+		dmg *= 1.0 - VEST_BODY_REDUCTION[vest]
+		vest_dur = maxf(0.0, vest_dur - amount)
+	hp = maxf(0.0, hp - dmg)
+	stats_changed.emit()
+	return dmg
+
+
+func equip_armor(kind: String, level: int) -> void:
+	level = clampi(level, 0, 4)
+	if kind == "helmet":
+		helmet = level
+		helmet_dur = ARMOR_DURABILITY[level]
+	else:
+		vest = level
+		vest_dur = ARMOR_DURABILITY[level]
+	stats_changed.emit()
 
 
 func start_reload() -> void:

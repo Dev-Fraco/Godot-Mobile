@@ -28,6 +28,7 @@ var _last_move := Vector3.ZERO
 func _ready() -> void:
 	_human = Humanoid.new()
 	add_child(_human)
+	add_to_group("allies")
 
 
 func bind(p: Node3D) -> void:
@@ -55,7 +56,7 @@ static func nearest_alive(from: Vector3, targets: Array) -> Target:
 
 
 func _physics_process(delta: float) -> void:
-	if player == null:
+	if player == null or hp <= 0.0:
 		return
 	_fire_cd = maxf(0.0, _fire_cd - delta)
 	var eye := global_position + Vector3(0, EYE_Y, 0)

@@ -77,6 +77,17 @@ func _run() -> void:
 	var expected := Player.MAX_HP - Enemy.DAMAGE * (1.0 - Player.VEST_BODY_REDUCTION[2])
 	_check("colete reduz o dano do tiro no torso", is_equal_approx(player.hp, expected), "hp=%s" % player.hp)
 
+	# 7. aliado mais perto que o jogador, com linha livre: o inimigo atira no aliado
+	var ally := Ally.new()
+	ally.position = Vector3(8, 0, -10)
+	root.add_child(ally)
+	await physics_frame
+	player.hp = Player.MAX_HP
+	enemy.fire_cd = 0.0
+	enemy._physics_process(0.01)
+	_check("atira no aliado quando ele está mais perto", is_equal_approx(ally.hp, Ally.MAX_HP - Enemy.DAMAGE), "hp=%s" % ally.hp)
+	_check("o jogador não leva o tiro nesse caso", is_equal_approx(player.hp, Player.MAX_HP))
+
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")
 	quit(1 if _failed > 0 else 0)

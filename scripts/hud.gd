@@ -22,6 +22,7 @@ const BUTTONS := [
 	["reload", 0.66, 0.84, 0.05, "RECARGA"],
 	["medkit", 0.66, 0.66, 0.05, "KIT"],
 	["inhaler", 0.52, 0.66, 0.05, "INAL"],
+	["swap", 0.59, 0.56, 0.05, "TROCA"],
 	["sight", 0.58, 0.47, 0.05, "MIRA"],
 	["freelook", 0.47, 0.84, 0.05, "OLHO"],
 ]
@@ -347,10 +348,15 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	draw_rect(Rect2(bx, size.y - 80, bw, 12), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(bx, size.y - 80, bw * clampf(player.ep / Player.MAX_HP, 0.0, 1.0), 12), Color(0.3, 0.7, 1.0))
 	draw_string(font, Vector2(bx, size.y - 62), "HP %d   EP %d" % [int(player.hp), int(player.ep)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	var ammo := "PENTE %d / RESERVA %d" % [player.mag, player.reserve]
-	if player.reloading:
-		ammo = "RECARREGANDO..."
-	draw_string(font, Vector2(20, 40), ammo, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 20, Color.WHITE)
+	# caixas de armas (canto superior direito): a da mão em destaque
+	for i in player.weapons.size():
+		var wp := player.weapons[i] as WeaponConfig
+		var am: Array = player.ammo_of(i)
+		var t := "%d  %s   %d / %d" % [i + 1, wp.weapon_name.to_upper(), int(am[0]), int(am[1])]
+		if i == player.weapon_index and player.reloading:
+			t = "%d  %s   RECARREGANDO" % [i + 1, wp.weapon_name.to_upper()]
+		var wcol := Color(1, 0.9, 0.3) if i == player.weapon_index else Color(1, 1, 1, 0.6)
+		draw_string(font, Vector2(20, 40 + i * 24), t, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 18, wcol)
 	var sight_name: String = Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira"
 	var lines := ["Postura: %s" % ["em pé", "agachado", "deitado"][player.posture_state],
 		"Mira: %s" % sight_name, "Kit médico: %d   Inalador: %d" % [player.medkits, player.inhalers],

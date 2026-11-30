@@ -22,7 +22,13 @@ const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
 const SIGHT_FOV := [70.0, 62.0, 40.0, 22.0, 12.0]
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
 
-var weapon: WeaponConfig = load("res://resources/rifle_treino.tres") as WeaponConfig
+var weapons: Array = [
+	load("res://resources/rifle_treino.tres"),
+	load("res://resources/pistola_treino.tres"),
+]
+var weapon_index := 0
+var _ammo: Array = [[30, 120], [12, 48]]   # [pente, reserva] de cada arma enquanto não está na mão
+var weapon: WeaponConfig = weapons[0] as WeaponConfig
 var posture: PostureConfig = load("res://resources/postura_padrao.tres") as PostureConfig
 var inhalers := 2
 ## Proteção: nível 0 (nada) a 4. A redução por região e a durabilidade são referências iniciais e configuráveis.
@@ -175,6 +181,9 @@ func on_button(id: String, down: bool) -> void:
 				start_reload()
 		"medkit":
 			medkit_held = down
+		"swap":
+			if down:
+				swap_weapon()
 		"inhaler":
 			if down and inhalers > 0 and _inhale_t <= 0.0:
 				inhalers -= 1
@@ -316,6 +325,25 @@ func equip_armor(kind: String, level: int) -> void:
 		vest = level
 		vest_dur = ARMOR_DURABILITY[level]
 	stats_changed.emit()
+
+
+## Troca rápida: guarda a munição da arma na mão e pega a próxima (cada arma tem o próprio pente e reserva).
+func swap_weapon() -> void:
+	_ammo[weapon_index] = [mag, reserve]
+	weapon_index = (weapon_index + 1) % weapons.size()
+	weapon = weapons[weapon_index] as WeaponConfig
+	mag = _ammo[weapon_index][0]
+	reserve = _ammo[weapon_index][1]
+	reloading = false
+	fire_cd = 0.3     # tempo para sacar a arma
+	stats_changed.emit()
+
+
+## Munição de cada arma (a da mão usa os valores vivos).
+func ammo_of(i: int) -> Array:
+	if i == weapon_index:
+		return [mag, reserve]
+	return _ammo[i]
 
 
 func start_reload() -> void:

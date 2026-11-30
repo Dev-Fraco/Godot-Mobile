@@ -37,3 +37,5 @@ No computador, com o Godot 4.3:
 
 - Não commite chaves de assinatura (`*.keystore`, `*.jks`); o `.gitignore` já bloqueia.
 - `export_presets.cfg` não tem senhas; a chave de debug fica no workflow.
+
+- Troca rápida: rifle e pistola de treino, cada uma com o próprio pente e reserva.

@@ -75,6 +75,14 @@ func _run() -> void:
 	got = player.take_damage(100.0, "head")
 	_check("sem capacete, dano cheio na cabeça", absf(got - 100.0) < 0.01, "dano=%.1f" % got)
 
+	# 6) troca rápida: cada arma tem o próprio pente; a pistola começa com 12 balas
+	var rifle_mag := player.mag
+	player.swap_weapon()
+	_check("troca para a pistola", player.weapon.weapon_name == "Pistola de treino", player.weapon.weapon_name)
+	_check("pistola com pente próprio (12)", player.mag == 12, "pente=%d" % player.mag)
+	player.swap_weapon()
+	_check("troca de volta ao rifle, com o pente guardado", player.mag == rifle_mag, "pente=%d" % player.mag)
+
 	print("")
 	print("RESULTADO: %s" % ("OK" if _failed == 0 else "%d falha(s)" % _failed))
 	main.queue_free()

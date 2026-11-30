@@ -62,6 +62,18 @@ func _build_field() -> void:
 	var runner := Target.new()
 	add_child(runner)
 	runner.set_patrol(Vector3(-22, 0, -14), Vector3(22, 0, -14), 6.0)
+	# equipamentos no chão (capacete e colete), perto do início
+	_place_pickup("helmet", 2, Vector3(-8, 0, 6))
+	_place_pickup("vest", 2, Vector3(8, 0, 6))
+	_place_pickup("helmet", 3, Vector3(-3, 0, -4))
+
+
+func _place_pickup(kind: String, level: int, pos: Vector3) -> void:
+	var p := ArmorPickup.new()
+	p.kind = kind
+	p.level = level
+	p.position = pos
+	add_child(p)
 
 
 func make_box(size: Vector3, pos: Vector3, color: Color, layer: int) -> StaticBody3D:

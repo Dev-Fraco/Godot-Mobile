@@ -1,13 +1,15 @@
 class_name Hud
 extends Control
-## HUD tátil: analógico, botões de vários toques (um dedo por botão) e área de arrasto para a câmera.
-## Posições em frações da tela (1280x720 de referência), então funciona em qualquer tamanho.
-## Modo de edição (arrastar e redimensionar) ainda não foi feito: ver README.
+## HUD tátil: analógico, botões de vários toques (um dedo por botão), área de arrasto para a câmera
+## e modo de edição (arrastar, tamanho e opacidade de cada controle, salvo em user://hud_layout.cfg).
+## Posições em frações da tela, então funciona em qualquer tamanho.
 
 signal joystick_changed(v: Vector2)
 signal button_changed(id: String, down: bool)
 signal look_drag(rel: Vector2, dt: float, is_fire: bool)
+signal config_requested
 
+const LAYOUT_FILE := "user://hud_layout.cfg"
 # id, x, y (frações da largura/altura), raio (fração da altura), rótulo
 const BUTTONS := [
 	["fire", 0.90, 0.80, 0.11, "ATIRAR"],
@@ -26,14 +28,25 @@ const JOY_X := 0.11
 const JOY_Y := 0.80
 const JOY_R := 0.10
 const LOOK_X := 0.42
+# painel do modo de edição: id, rótulo
+const EDIT_PANEL := [["mais", "TAMANHO +"], ["menos", "TAMANHO -"], ["opa_mais", "OPAC +"], ["opa_menos", "OPAC -"], ["salvar", "SALVAR"], ["sair", "SAIR"]]
 
 var player: Player
+var edit_mode := false
+var _layout := {}          # id -> {x, y, s, a}
+var _sel := ""
+var _grab := Vector2.ZERO
 var _joy_index := -1
 var _joy_vec := Vector2.ZERO
 var _look_index := -1
-var _pointer_button := {}   # índice do toque -> id do botão
-var _last_t := {}           # índice do toque -> último instante (ms)
+var _drag_index := -1
+var _pointer_button := {}  # índice do toque -> id do botão
+var _last_t := {}          # índice do toque -> último instante (ms)
 var _popups: Array = []
+
+
+func _ready() -> void:
+	_load_layout()
 
 
 func bind(p: Player) -> void:
@@ -48,6 +61,13 @@ func bind(p: Player) -> void:
 	p.damage_popup.connect(add_popup)
 
 
+func set_edit(on: bool) -> void:
+	edit_mode = on
+	_sel = ""
+	_pointer_button.clear()
+	queue_redraw()
+
+
 func add_popup(screen_pos: Vector2, text: String, color: Color) -> void:
 	_popups.append({"pos": screen_pos, "text": text, "color": color, "t": 0.0})
 
@@ -58,6 +78,112 @@ func _process(delta: float) -> void:
 	_popups = _popups.filter(func(p: Dictionary) -> bool: return float(p["t"]) < 0.9)
 	queue_redraw()
 
+
+# ---------- layout (posição, tamanho e opacidade) ----------
+
+func _load_layout() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(LAYOUT_FILE) != OK:
+		return
+	for id in _ids():
+		if cfg.has_section(id):
+			_layout[id] = {
+				"x": cfg.get_value(id, "x", 0.5), "y": cfg.get_value(id, "y", 0.5),
+				"s": cfg.get_value(id, "s", 1.0), "a": cfg.get_value(id, "a", 1.0)}
+
+
+func _save_layout() -> void:
+	var cfg := ConfigFile.new()
+	for id in _layout:
+		var o: Dictionary = _layout[id]
+		cfg.set_value(id, "x", o["x"])
+		cfg.set_value(id, "y", o["y"])
+		cfg.set_value(id, "s", o["s"])
+		cfg.set_value(id, "a", o["a"])
+	cfg.save(LAYOUT_FILE)
+
+
+func _ids() -> Array:
+	var ids := ["joystick"]
+	for row in BUTTONS:
+		ids.append(row[0])
+	return ids
+
+
+func _entry(id: String) -> Dictionary:
+	if not _layout.has(id):
+		var d := _default_entry(id)
+		_layout[id] = d
+	return _layout[id]
+
+
+func _default_entry(id: String) -> Dictionary:
+	if id == "joystick":
+		return {"x": JOY_X, "y": JOY_Y, "s": 1.0, "a": 1.0}
+	for row in BUTTONS:
+		if row[0] == id:
+			return {"x": row[1], "y": row[2], "s": 1.0, "a": 1.0}
+	return {"x": 0.5, "y": 0.5, "s": 1.0, "a": 1.0}
+
+
+func _center(id: String, size: Vector2) -> Vector2:
+	var o := _entry(id)
+	return Vector2(float(o["x"]) * size.x, float(o["y"]) * size.y)
+
+
+func _radius(id: String, size: Vector2) -> float:
+	var base := JOY_R
+	if id != "joystick":
+		for row in BUTTONS:
+			if row[0] == id:
+				base = float(row[3])
+	return base * size.y * float(_entry(id)["s"])
+
+
+func _alpha(id: String) -> float:
+	return float(_entry(id)["a"])
+
+
+func _config_rect(size: Vector2) -> Rect2:
+	return Rect2(size.x * 0.86, size.y * 0.12, size.x * 0.12, size.y * 0.06)
+
+
+func _panel_rects(size: Vector2) -> Array:
+	var out := []
+	for i in EDIT_PANEL.size():
+		out.append(Rect2(size.x * (0.14 + i * 0.115), size.y * 0.05, size.x * 0.11, size.y * 0.07))
+	return out
+
+
+func _panel_action(id: String) -> void:
+	match id:
+		"mais": _change_scale(0.1)
+		"menos": _change_scale(-0.1)
+		"opa_mais": _change_alpha(0.1)
+		"opa_menos": _change_alpha(-0.1)
+		"salvar": _save_layout()
+		"sair":
+			_save_layout()
+			edit_mode = false
+			_sel = ""
+	queue_redraw()
+
+
+func _change_scale(d: float) -> void:
+	if _sel == "":
+		return
+	var o := _entry(_sel)
+	o["s"] = clampf(float(o["s"]) + d, 0.5, 1.8)
+
+
+func _change_alpha(d: float) -> void:
+	if _sel == "":
+		return
+	var o := _entry(_sel)
+	o["a"] = clampf(float(o["a"]) + d, 0.15, 1.0)
+
+
+# ---------- toque ----------
 
 func _input(event: InputEvent) -> void:
 	var size := get_viewport_rect().size
@@ -74,13 +200,18 @@ func _input(event: InputEvent) -> void:
 
 func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 	_last_t[idx] = Time.get_ticks_msec()
-	if _joy_index == -1 and pos.distance_to(Vector2(JOY_X * size.x, JOY_Y * size.y)) <= JOY_R * size.y * 1.4:
+	if edit_mode:
+		_press_edit(idx, pos, size)
+		return
+	if _config_rect(size).has_point(pos):
+		config_requested.emit()
+		return
+	if _joy_index == -1 and pos.distance_to(_center("joystick", size)) <= _radius("joystick", size) * 1.4:
 		_joy_index = idx
 		_set_joy(pos, size)
 		return
 	for b in BUTTONS:
-		var c := Vector2(float(b[1]) * size.x, float(b[2]) * size.y)
-		if pos.distance_to(c) <= float(b[3]) * size.y:
+		if pos.distance_to(_center(b[0], size)) <= _radius(b[0], size):
 			_pointer_button[idx] = b[0]
 			button_changed.emit(b[0], true)
 			return
@@ -88,7 +219,28 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 		_look_index = idx
 
 
+func _press_edit(idx: int, pos: Vector2, size: Vector2) -> void:
+	var rects := _panel_rects(size)
+	for i in rects.size():
+		if (rects[i] as Rect2).has_point(pos):
+			_panel_action(EDIT_PANEL[i][0])
+			return
+	var ids := _ids()
+	for id in ids:
+		if pos.distance_to(_center(id, size)) <= _radius(id, size):
+			_sel = id
+			_grab = pos - _center(id, size)
+			_drag_index = idx
+			queue_redraw()
+			return
+
+
 func _release(idx: int) -> void:
+	if idx == _drag_index:
+		_drag_index = -1
+	if edit_mode:
+		_last_t.erase(idx)
+		return
 	if idx == _joy_index:
 		_joy_index = -1
 		_joy_vec = Vector2.ZERO
@@ -106,6 +258,13 @@ func _drag(idx: int, pos: Vector2, rel: Vector2, size: Vector2) -> void:
 	var now := Time.get_ticks_msec()
 	var dt := maxf(0.001, (now - int(_last_t.get(idx, now))) / 1000.0)
 	_last_t[idx] = now
+	if edit_mode:
+		if idx == _drag_index and _sel != "":
+			var c := pos - _grab
+			var o := _entry(_sel)
+			o["x"] = clampf(c.x / size.x, 0.02, 0.98)
+			o["y"] = clampf(c.y / size.y, 0.02, 0.98)
+		return
 	if idx == _joy_index:
 		_set_joy(pos, size)
 	elif _pointer_button.get(idx, "") == "fire":
@@ -115,8 +274,8 @@ func _drag(idx: int, pos: Vector2, rel: Vector2, size: Vector2) -> void:
 
 
 func _set_joy(pos: Vector2, size: Vector2) -> void:
-	var c := Vector2(JOY_X * size.x, JOY_Y * size.y)
-	var r := JOY_R * size.y
+	var c := _center("joystick", size)
+	var r := _radius("joystick", size)
 	var v := (pos - c) / r
 	if v.length() > 1.0:
 		v = v.normalized()
@@ -125,34 +284,61 @@ func _set_joy(pos: Vector2, size: Vector2) -> void:
 	joystick_changed.emit(_joy_vec)
 
 
+# ---------- desenho ----------
+
 func _draw() -> void:
 	var size := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	var white := Color(1, 1, 1, 0.55)
 	# analógico
-	var jc := Vector2(JOY_X * size.x, JOY_Y * size.y)
-	var jr := JOY_R * size.y
-	draw_circle(jc, jr, Color(1, 1, 1, 0.12))
-	draw_arc(jc, jr, 0.0, TAU, 48, white, 3.0)
-	draw_circle(jc + Vector2(_joy_vec.x, -_joy_vec.y) * jr * 0.5, jr * 0.45, Color(1, 1, 1, 0.35))
+	var jc := _center("joystick", size)
+	var jr := _radius("joystick", size)
+	var ja := _alpha("joystick")
+	draw_circle(jc, jr, Color(1, 1, 1, 0.12 * ja))
+	draw_arc(jc, jr, 0.0, TAU, 48, Color(1, 1, 1, 0.55 * ja), 3.0)
+	draw_circle(jc + Vector2(_joy_vec.x, -_joy_vec.y) * jr * 0.5, jr * 0.45, Color(1, 1, 1, 0.35 * ja))
 	# botões
 	for b in BUTTONS:
-		var c := Vector2(float(b[1]) * size.x, float(b[2]) * size.y)
-		var r := float(b[3]) * size.y
-		var pressed: bool = _pointer_button.values().has(b[0])
-		draw_circle(c, r, Color(1, 0.8, 0.1, 0.45) if pressed else Color(1, 1, 1, 0.14))
-		draw_arc(c, r, 0.0, TAU, 40, white, 2.5)
-		draw_string(font, c + Vector2(-r, 6), str(b[4]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9))
+		var id: String = b[0]
+		var c := _center(id, size)
+		var r := _radius(id, size)
+		var a := _alpha(id)
+		var pressed: bool = _pointer_button.values().has(id)
+		draw_circle(c, r, Color(1, 0.8, 0.1, 0.45 * a) if pressed else Color(1, 1, 1, 0.14 * a))
+		draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.55 * a), 2.5)
+		draw_string(font, c + Vector2(-r, 6), str(b[4]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 * a))
+	# marcação do que está selecionado no modo de edição
+	if edit_mode and _sel != "":
+		var sc := _center(_sel, size)
+		draw_arc(sc, _radius(_sel, size) + 6.0, 0.0, TAU, 48, Color(1, 0.9, 0.2), 3.0)
+	if edit_mode:
+		_draw_edit_panel(size, font)
+	elif _config_rect(size).size.x > 0.0:
+		var cr := _config_rect(size)
+		draw_rect(cr, Color(1, 1, 1, 0.14))
+		draw_string(font, cr.position + Vector2(0, cr.size.y * 0.65), "CONFIG", HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 15, Color.WHITE)
 	if player == null:
 		return
-	# mira
+	_draw_player_state(size, font)
+
+
+func _draw_edit_panel(size: Vector2, font: Font) -> void:
+	var rects := _panel_rects(size)
+	for i in rects.size():
+		var r: Rect2 = rects[i]
+		draw_rect(r, Color(1, 1, 1, 0.2))
+		draw_string(font, r.position + Vector2(0, r.size.y * 0.65), EDIT_PANEL[i][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, Color.WHITE)
+	var info := "EDITANDO HUD: toque e arraste um controle" if _sel == "" else "Selecionado: %s  tamanho %.1f  opacidade %.0f%%" % [_sel, float(_entry(_sel)["s"]), float(_entry(_sel)["a"]) * 100.0]
+	draw_string(font, Vector2(size.x * 0.14, size.y * 0.04), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.9, 0.3))
+
+
+func _draw_player_state(size: Vector2, font: Font) -> void:
 	var center := size * 0.5
 	var col := Color(1, 0.15, 0.15) if player.locked else Color(1, 1, 1, 0.9)
 	draw_line(center + Vector2(-14, 0), center + Vector2(-5, 0), col, 2.0)
 	draw_line(center + Vector2(5, 0), center + Vector2(14, 0), col, 2.0)
 	draw_line(center + Vector2(0, -14), center + Vector2(0, -5), col, 2.0)
 	draw_line(center + Vector2(0, 5), center + Vector2(0, 14), col, 2.0)
-	# barras de HP e EP
 	var bw := 360.0
 	var bx := size.x * 0.5 - bw * 0.5
 	draw_rect(Rect2(bx, size.y - 58, bw, 18), Color(0, 0, 0, 0.5))
@@ -160,23 +346,18 @@ func _draw() -> void:
 	draw_rect(Rect2(bx, size.y - 80, bw, 12), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(bx, size.y - 80, bw * clampf(player.ep / Player.MAX_HP, 0.0, 1.0), 12), Color(0.3, 0.7, 1.0))
 	draw_string(font, Vector2(bx, size.y - 62), "HP %d   EP %d" % [int(player.hp), int(player.ep)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	# munição (canto superior direito)
 	var ammo := "PENTE %d / RESERVA %d" % [player.mag, player.reserve]
 	if player.reloading:
 		ammo = "RECARREGANDO..."
 	draw_string(font, Vector2(20, 40), ammo, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 20, Color.WHITE)
-	# estado (canto superior esquerdo)
 	var sight_name: String = Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira"
 	var lines := ["Postura: %s" % ["em pé", "agachado", "deitado"][player.posture_state],
 		"Mira: %s" % sight_name, "Kit médico: %d" % player.medkits]
 	for i in lines.size():
 		draw_string(font, Vector2(20, 40 + i * 22), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
-	# kit médico em andamento
 	if player.medkit_t > 0.0:
 		var f := clampf(player.medkit_t / Player.MEDKIT_TIME, 0.0, 1.0)
 		draw_rect(Rect2(center.x - 100, center.y + 60, 200 * f, 10), Color(0.4, 1, 0.5))
-		draw_arc(Vector2(center.x, center.y + 60), 0.0, 0.0, 0.0, 1, Color.TRANSPARENT)
-	# textos de dano
 	for p in _popups:
 		var pos: Vector2 = p["pos"] + Vector2(0, -float(p["t"]) * 60.0)
 		var a := clampf(1.0 - float(p["t"]) / 0.9, 0.0, 1.0)

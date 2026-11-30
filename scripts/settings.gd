@@ -19,6 +19,8 @@ var sens: Dictionary = {}
 var shadows_on := false
 ## 0 = Padrão (assistência com ou sem mira), 1 = Preciso na mira (sem assistência com mira aberta), 2 = Controle total.
 var precision_mode := 0
+## Pedido do menu: abrir a cena principal já no modo de edição do HUD.
+var open_hud_edit := false
 
 
 func _ready() -> void:

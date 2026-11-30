@@ -17,6 +17,11 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
 	hud.bind(player)
+	hud.config_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/settings.tscn"))
+	var st := get_node("/root/Settings")
+	if st.open_hud_edit:
+		st.open_hud_edit = false
+		hud.set_edit(true)
 
 
 func _build_environment() -> void:

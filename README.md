@@ -12,12 +12,11 @@ Feito:
 - Parede de gel (`scripts/gel_wall.gd`): até 3 ativas, durabilidade e tempo limite.
 - Alvos (`scripts/target.gd`): cabeça e corpo em camadas separadas (`hitbox_head`, `hitbox_body`), dano por região (cabeça 2,5x, torso 1x, membros 0,75x), números de dano em vermelho (cabeça) e amarelo (corpo). Alvos parados e em patrulha.
 - HUD tátil (`scripts/hud.gd`): analógico, botões com vários toques, área de arrasto para a câmera.
-- Configurações (`scripts/settings.gd`): 60 FPS, sombras desligadas por padrão, sensibilidades 0 a 200 (base 180, 170, 155, 145, 95 e 130).
+- Configurações (`scripts/settings.gd`, `scripts/settings_menu.gd`): 60 FPS, sombras desligadas por padrão, sensibilidades 0 a 200 (base 180, 170, 155, 145, 95 e 130), modo de precisão da mira e botão de sombras.
+- Editor do HUD: botão CONFIG (canto superior direito) → EDITAR HUD. Arraste cada controle (inclusive o analógico), ajuste tamanho e opacidade e toque em SALVAR. O layout fica em `user://hud_layout.cfg`.
 
 Pendente (próximas etapas):
 - Modelos e animações: hoje o personagem é uma cápsula. Falta importar um personagem CC0 (glTF/GLB) com animação em camadas (AnimationTree).
-- Edição do HUD (arrastar e redimensionar, salvar em `user://hud_layout.cfg`).
-- Tela de configurações com as barras de sensibilidade e o modo de precisão.
 - Minimapa, lista de esquadrão e nocaute.
 - Parede de gel curva (hoje é plana).
 
@@ -31,6 +30,7 @@ O APK é de depuração, assinado com a chave de debug gerada no próprio workfl
 
 No computador, com o Godot 4.3:
 - `godot --headless --path . -s res://tests/smoke_test.gd` roda a checagem de câmera, tiro, parede de gel e agachar.
+- `godot --headless --path . -s res://tests/settings_test.gd` roda a checagem das configurações e do layout do HUD.
 
 ## Regras do repositório
 

@@ -11,6 +11,8 @@ const RANGE := 150.0
 const ACCEL := 22.0
 const GRAVITY := 14.0
 const MEDKIT_TIME := 5.0
+const INHALE_TIME := 2.0
+const INHALE_HEAL := 20.0
 const MEDKIT_HEAL := 75.0
 const RELOAD_S := 2.0
 const ASSIST_CONE := 0.0436332   # 2,5 graus: cone do travamento magnético
@@ -20,8 +22,10 @@ const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
 const SIGHT_FOV := [70.0, 62.0, 40.0, 22.0, 12.0]
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
 
-var weapon: WeaponConfig = WeaponConfig.new()
-var posture: PostureConfig = PostureConfig.new()
+var weapon: WeaponConfig = load("res://resources/rifle_treino.tres") as WeaponConfig
+var posture: PostureConfig = load("res://resources/postura_padrao.tres") as PostureConfig
+var inhalers := 2
+var _inhale_t := 0.0
 
 var hp := MAX_HP
 var ep := 40.0
@@ -80,6 +84,7 @@ func _physics_process(delta: float) -> void:
 		if reload_left <= 0.0:
 			_finish_reload()
 	_update_medkit(delta)
+	_update_inhaler(delta)
 	_convert_ep(delta)
 
 	# entrada: analógico da tela (y positivo = frente) somada às setas do teclado (para testes no computador)
@@ -162,6 +167,10 @@ func on_button(id: String, down: bool) -> void:
 				start_reload()
 		"medkit":
 			medkit_held = down
+		"inhaler":
+			if down and inhalers > 0 and _inhale_t <= 0.0:
+				inhalers -= 1
+				_inhale_t = INHALE_TIME
 		"gel":
 			if down:
 				place_gel()
@@ -264,7 +273,11 @@ func _try_fire() -> void:
 	if col.has_meta("target"):
 		var tgt := col.get_meta("target") as Target
 		var region: String = col.get_meta("region")
-		var mult := weapon.head_multiplier if region == "head" else weapon.torso_multiplier
+		var mult := weapon.torso_multiplier
+		if region == "head":
+			mult = weapon.head_multiplier
+		elif region == "limb":
+			mult = weapon.limb_multiplier
 		var dmg := weapon.damage * mult
 		tgt.take_damage(dmg)
 		var colr := Color(1.0, 0.1, 0.1) if region == "head" else Color(1.0, 0.9, 0.2)
@@ -314,6 +327,12 @@ func _update_medkit(delta: float) -> void:
 			medkit_t = 0.0
 	else:
 		medkit_t = 0.0
+
+
+func _update_inhaler(delta: float) -> void:
+	if _inhale_t > 0.0:
+		_inhale_t = maxf(0.0, _inhale_t - delta)
+		hp = minf(MAX_HP, hp + INHALE_HEAL * delta / INHALE_TIME)
 
 
 func _convert_ep(delta: float) -> void:

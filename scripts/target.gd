@@ -1,14 +1,17 @@
 class_name Target
 extends Node3D
-## Alvo humanoide de treino (cápsulas e caixas). Cabeça e corpo são corpos separados, em camadas de física diferentes,
-## para que o tiro saiba a região atingida. Pode patrulhar entre dois pontos.
+## Alvo humanoide de treino (caixas e esferas). Cada região é um corpo de colisão separado:
+##  - cabeça (camada hitbox_head);
+##  - torso e membros (camada hitbox_body, com a região "body" ou "limb").
+## O tiro lê a região pela metadata do corpo atingido. Pode patrulhar entre dois pontos.
 
 const MAX_HP := 200.0
 const RESPAWN_S := 3.0
+const TORSO_LAYER := 4
+const HEAD_LAYER := 8
 
 var hp := MAX_HP
-var _body: StaticBody3D
-var _head: StaticBody3D
+var _hitboxes: Array = []     # StaticBody3D de cada região, com a camada que volta ao reviver
 var _mat: StandardMaterial3D
 var _tween: Tween
 
@@ -17,10 +20,19 @@ func _ready() -> void:
 	add_to_group("targets")
 	_mat = StandardMaterial3D.new()
 	_mat.albedo_color = Color(0.75, 0.3, 0.25)
-	_body = _hitbox(4, "body", _box_shape(Vector3(0.6, 1.6, 0.35)), Vector3(0, 0.8, 0))
-	_head = _hitbox(8, "head", _sphere_shape(0.2), Vector3(0, 1.75, 0))
-	_visual(_box_mesh(Vector3(0.6, 0.9, 0.35)), Vector3(0, 1.15, 0))
-	_visual(_box_mesh(Vector3(0.5, 0.8, 0.3)), Vector3(0, 0.4, 0))
+	# torso
+	_hitbox(TORSO_LAYER, "body", _box_shape(Vector3(0.6, 0.6, 0.35)), Vector3(0, 1.2, 0))
+	# membros (mesma camada do corpo, região "limb")
+	_hitbox(TORSO_LAYER, "limb", _box_shape(Vector3(0.5, 0.9, 0.3)), Vector3(0, 0.45, 0))
+	_hitbox(TORSO_LAYER, "limb", _box_shape(Vector3(0.18, 0.7, 0.18)), Vector3(-0.42, 1.15, 0))
+	_hitbox(TORSO_LAYER, "limb", _box_shape(Vector3(0.18, 0.7, 0.18)), Vector3(0.42, 1.15, 0))
+	# cabeça
+	_hitbox(HEAD_LAYER, "head", _sphere_shape(0.2), Vector3(0, 1.75, 0))
+	# visual
+	_visual(_box_mesh(Vector3(0.6, 0.6, 0.35)), Vector3(0, 1.2, 0))
+	_visual(_box_mesh(Vector3(0.5, 0.9, 0.3)), Vector3(0, 0.45, 0))
+	_visual(_box_mesh(Vector3(0.18, 0.7, 0.18)), Vector3(-0.42, 1.15, 0))
+	_visual(_box_mesh(Vector3(0.18, 0.7, 0.18)), Vector3(0.42, 1.15, 0))
 	_visual(_sphere_mesh(0.2), Vector3(0, 1.75, 0))
 
 
@@ -35,8 +47,8 @@ func take_damage(dmg: float) -> void:
 	_flash()
 	if hp <= 0.0:
 		visible = false
-		_body.collision_layer = 0
-		_head.collision_layer = 0
+		for hb in _hitboxes:
+			(hb as StaticBody3D).collision_layer = 0
 		get_tree().create_timer(RESPAWN_S).timeout.connect(_respawn)
 
 
@@ -52,16 +64,17 @@ func set_patrol(a: Vector3, b: Vector3, speed: float) -> void:
 func _respawn() -> void:
 	hp = MAX_HP
 	visible = true
-	_body.collision_layer = 4
-	_head.collision_layer = 8
+	for hb in _hitboxes:
+		var sb := hb as StaticBody3D
+		sb.collision_layer = HEAD_LAYER if sb.get_meta("region") == "head" else TORSO_LAYER
 
 
 func _flash() -> void:
 	_mat.albedo_color = Color(1.0, 0.2, 0.2)
-	get_tree().create_timer(0.12).timeout.connect(func(): _mat.albedo_color = Color(0.75, 0.3, 0.25))
+	get_tree().create_timer(0.12).timeout.connect(func() -> void: _mat.albedo_color = Color(0.75, 0.3, 0.25))
 
 
-func _hitbox(layer: int, region: String, shape: Shape3D, pos: Vector3) -> StaticBody3D:
+func _hitbox(layer: int, region: String, shape: Shape3D, pos: Vector3) -> void:
 	var sb := StaticBody3D.new()
 	sb.collision_layer = layer
 	sb.collision_mask = 0
@@ -72,7 +85,7 @@ func _hitbox(layer: int, region: String, shape: Shape3D, pos: Vector3) -> Static
 	cs.position = pos
 	sb.add_child(cs)
 	add_child(sb)
-	return sb
+	_hitboxes.append(sb)
 
 
 func _visual(mesh: Mesh, pos: Vector3) -> void:

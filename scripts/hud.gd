@@ -21,6 +21,7 @@ const BUTTONS := [
 	["gel", 0.25, 0.80, 0.06, "GEL"],
 	["reload", 0.66, 0.84, 0.05, "RECARGA"],
 	["medkit", 0.66, 0.66, 0.05, "KIT"],
+	["inhaler", 0.52, 0.66, 0.05, "INAL"],
 	["sight", 0.58, 0.47, 0.05, "MIRA"],
 	["freelook", 0.47, 0.84, 0.05, "OLHO"],
 ]
@@ -352,14 +353,41 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	draw_string(font, Vector2(20, 40), ammo, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 20, Color.WHITE)
 	var sight_name: String = Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira"
 	var lines := ["Postura: %s" % ["em pé", "agachado", "deitado"][player.posture_state],
-		"Mira: %s" % sight_name, "Kit médico: %d" % player.medkits]
+		"Mira: %s" % sight_name, "Kit médico: %d   Inalador: %d" % [player.medkits, player.inhalers]]
 	for i in lines.size():
 		draw_string(font, Vector2(20, 40 + i * 22), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 	if player.medkit_t > 0.0:
 		var f := clampf(player.medkit_t / Player.MEDKIT_TIME, 0.0, 1.0)
 		draw_rect(Rect2(center.x - 100, center.y + 60, 200 * f, 10), Color(0.4, 1, 0.5))
+	_draw_minimap(size, font)
 	for p in _popups:
 		var pos: Vector2 = p["pos"] + Vector2(0, -float(p["t"]) * 60.0)
 		var a := clampf(1.0 - float(p["t"]) / 0.9, 0.0, 1.0)
 		var c2: Color = p["color"]
 		draw_string(font, pos, str(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, -1, 26, Color(c2.r, c2.g, c2.b, a))
+
+
+## Minimapa (canto superior esquerdo): o jogador no centro, a frente da câmera para cima; alvos em até 40 m.
+func _draw_minimap(size: Vector2, font: Font) -> void:
+	var c := Vector2(size.x * 0.075, size.y * 0.27)
+	var r := size.y * 0.11
+	draw_circle(c, r, Color(0, 0, 0, 0.45))
+	draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
+	var yaw: float = player.cam_rig.yaw
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var scale := r / 40.0
+	for node in get_tree().get_nodes_in_group("targets"):
+		var t := node as Node3D
+		if t == null or not t.visible:
+			continue
+		var d := Vector2(t.global_position.x - player.global_position.x, t.global_position.z - player.global_position.z)
+		if d.length() > 40.0:
+			continue
+		var m := Vector2(d.dot(right), d.dot(fwd)) * scale
+		draw_circle(c + Vector2(m.x, -m.y), 3.5, Color(1, 0.3, 0.3))
+	# jogador: ponto e seta da frente
+	draw_circle(c, 4.0, Color.WHITE)
+	draw_line(c, c + Vector2(0, -r * 0.7), Color(1, 0.9, 0.3), 2.0)
+	draw_string(font, c + Vector2(-r, r + 16), "MINIMAPA", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 12, Color(1, 1, 1, 0.8))
+

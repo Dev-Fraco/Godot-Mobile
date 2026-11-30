@@ -50,17 +50,23 @@ jobs:
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
-          mkdir -p "$HOME/.config/godot"
-          cat > "$HOME/.config/godot/editor_settings-${GODOT_VERSION}.tres" <<CFG
-          [gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          CFG
+          # o arquivo é escrito linha a linha, sem indentação (o Godot não lê um arquivo indentado)
+          CFG_DIR="$HOME/.config/godot"
+          CFG_FILE="$CFG_DIR/editor_settings-${GODOT_VERSION}.tres"
+          mkdir -p "$CFG_DIR"
+          printf '%s\n' \
+            '[gd_resource type="EditorSettings" format=3]' \
+            '' \
+            '[resource]' \
+            "export/android/android_sdk_path = \"$ANDROID_HOME\"" \
+            "export/android/java_sdk_path = \"$JAVA_HOME\"" \
+            "export/android/debug_keystore = \"$HOME/.android/debug.keystore\"" \
+            'export/android/debug_keystore_user = "androiddebugkey"' \
+            'export/android/debug_keystore_pass = "android"' > "$CFG_FILE"
+          echo "--- configuração do editor ---"
+          cat "$CFG_FILE"
+          echo "--- SDK ---"
+          ls "$ANDROID_HOME/platform-tools/adb" "$ANDROID_HOME/build-tools/34.0.0/apksigner" "$JAVA_HOME/bin/java"
 
       - name: Exportar APK
         run: |

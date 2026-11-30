@@ -48,6 +48,7 @@ var gel_walls: Array = []
 var _col: CollisionShape3D
 var _shape: CapsuleShape3D
 var _mesh: MeshInstance3D
+var _humanoid: Humanoid
 
 
 func _ready() -> void:
@@ -59,15 +60,12 @@ func _ready() -> void:
 	_col = CollisionShape3D.new()
 	_col.shape = _shape
 	add_child(_col)
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.35
-	cm.height = posture.stand_height
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.35, 0.42, 0.3)
+	# o corpo visível é o personagem articulado; a cápsula fica só para colisão
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = cm
-	_mesh.material_override = mat
+	_mesh.visible = false
 	add_child(_mesh)
+	_humanoid = Humanoid.new()
+	add_child(_humanoid)
 	set_posture(0)
 	cam_rig = CameraRig.new()
 	add_child(cam_rig)
@@ -126,6 +124,7 @@ func _physics_process(delta: float) -> void:
 	body_yaw = lerp_angle(body_yaw, facing, clampf(delta * 12.0, 0.0, 1.0))
 	rotation.y = body_yaw
 
+	_update_visual(delta, sprinting)
 	_aim_assist(delta)
 	if fire_held:
 		_try_fire()
@@ -197,6 +196,14 @@ func current_sens_key() -> String:
 
 
 # ---------- mira, tiro e subir mira ----------
+
+func _update_visual(delta: float, sprinting: bool) -> void:
+	var hspeed := Vector2(velocity.x, velocity.z).length()
+	var aiming := 1.0 if (aim_on or fire_held) else 0.0
+	var carry := 1.0 if (sprinting and aiming == 0.0) else 0.0
+	_humanoid.update_pose(delta, hspeed, 1.0 if sprinting else 0.0, 0.0 if is_on_floor() else 1.0,
+		1.0 if posture_state == 1 else 0.0, aiming, carry, cam_rig.pitch)
+
 
 func _aim_assist(delta: float) -> void:
 	locked = false
@@ -285,19 +292,16 @@ func set_posture(s: int) -> void:
 	posture_state = s
 	var h := posture.stand_height
 	_col.rotation_degrees = Vector3.ZERO
-	_mesh.rotation_degrees = Vector3.ZERO
 	if s == 1:
 		h = posture.stand_height * posture.crouch_height_factor
 	elif s == 2:
 		h = posture.stand_height
 		_col.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	_shape.height = h
-	var cm := _mesh.mesh as CapsuleMesh
-	cm.height = h
 	var center := Vector3(0.0, 0.35, 0.0) if s == 2 else Vector3(0.0, h * 0.5, 0.0)
 	_col.position = center
-	_mesh.position = center
+	if _humanoid != null:
+		_humanoid.set_prone(s == 2)
 
 
 func _update_medkit(delta: float) -> void:

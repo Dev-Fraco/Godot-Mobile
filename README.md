@@ -16,7 +16,7 @@ Feito:
 - Editor do HUD: botão CONFIG (canto superior direito) → EDITAR HUD. Arraste cada controle (inclusive o analógico), ajuste tamanho e opacidade e toque em SALVAR. O layout fica em `user://hud_layout.cfg`.
 
 Pendente (próximas etapas):
-- Modelos e animações: hoje o personagem é uma cápsula. Falta importar um personagem CC0 (glTF/GLB) com animação em camadas (AnimationTree).
+- Personagem: articulado por código (`scripts/humanoid.gd`), feito de caixas e esferas originais. Pernas e tronco/braços em camadas separadas: andar, correr, pular (pernas para trás), agachar, deitar e mira (braços à frente, cano para cima na corrida). Ainda não é um modelo 3D com AnimationTree; a troca por um modelo CC0 com animações fica para quando houver fonte disponível.
 - Minimapa, lista de esquadrão e nocaute.
 - Parede de gel curva (hoje é plana).
 
@@ -31,6 +31,7 @@ O APK é de depuração, assinado com a chave de debug gerada no próprio workfl
 No computador, com o Godot 4.3:
 - `godot --headless --path . -s res://tests/smoke_test.gd` roda a checagem de câmera, tiro, parede de gel e agachar.
 - `godot --headless --path . -s res://tests/settings_test.gd` roda a checagem das configurações e do layout do HUD.
+- `xvfb-run -a godot --path . --rendering-method gl_compatibility -s res://tests/shot_test.gd` salva capturas do personagem parado, correndo, pulando e agachado.
 
 ## Regras do repositório
 

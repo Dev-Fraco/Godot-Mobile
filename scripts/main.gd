@@ -10,6 +10,8 @@ func _ready() -> void:
 	var player := PLAYER_SCENE.instantiate() as Player
 	add_child(player)
 	player.global_position = Vector3(0.0, 0.0, 12.0)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		(e as Enemy).player = player
 	var ally := Ally.new()
 	add_child(ally)
 	ally.global_position = player.global_position + Ally.FOLLOW_OFFSET
@@ -67,6 +69,11 @@ func _build_field() -> void:
 	var runner := Target.new()
 	add_child(runner)
 	runner.set_patrol(Vector3(-22, 0, -14), Vector3(22, 0, -14), 6.0)
+	# inimigos que revidam (ainda sem vincular ao jogador: isso é feito depois que o jogador existe)
+	for x in [-16.0, 16.0]:
+		var e := Enemy.new()
+		e.position = Vector3(x, 0, -20)
+		add_child(e)
 	# equipamentos no chão (capacete e colete), perto do início
 	_place_pickup("helmet", 2, Vector3(-8, 0, 6))
 	_place_pickup("vest", 2, Vector3(8, 0, 6))

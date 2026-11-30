@@ -16,6 +16,8 @@ var yaw := 0.0
 var pitch := 0.0
 var look_offset := 0.0
 var freelook := false
+## Campo de visão desejado (70 sem mira; menor com a ampliação). A câmera se aproxima dele suavemente.
+var fov_target := 70.0
 var camera: Camera3D
 var _arm: SpringArm3D
 
@@ -56,3 +58,4 @@ func _process(delta: float) -> void:
 	global_position = target.global_position + Vector3(0.0, HEIGHT, 0.0)
 	rotation = Vector3(0.0, yaw + look_offset, 0.0)
 	_arm.rotation = Vector3(-pitch, 0.0, 0.0)
+	camera.fov = lerpf(camera.fov, fov_target, clampf(delta * 12.0, 0.0, 1.0))

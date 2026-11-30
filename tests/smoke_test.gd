@@ -83,6 +83,36 @@ func _run() -> void:
 	player.swap_weapon()
 	_check("troca de volta ao rifle, com o pente guardado", player.mag == rifle_mag, "pente=%d" % player.mag)
 
+	# 7) manobras: "Agachar + Mirar + Levantar e Atirar" (sit-up) e "Pulo + Arraste" (jump drag)
+	player.reloading = false
+	player.mag = 30
+	player.set_posture(1)
+	player.on_button("aim", true)
+	player.set_posture(0)
+	var mag_before := player.mag
+	player.on_button("fire", true)
+	for i in 40:       # espera o tempo de sacar a arma depois da última troca
+		await process_frame
+	player.on_button("fire", false)
+	_check("sit-up: levantar e atirar com a mira aberta", player.mag < mag_before, "pente %d -> %d" % [mag_before, player.mag])
+	player.on_button("aim", true)     # fecha a mira
+
+	player.mag = 30
+	player.global_position = Vector3(0.0, 0.0, 6.0)
+	await process_frame
+	player.on_button("fire", true)
+	player.on_button("jump", true)
+	var airborne := false
+	var fired := false
+	var mag_start := player.mag
+	for i in 20:
+		await process_frame
+		if not player.is_on_floor():
+			airborne = true
+	fired = player.mag < mag_start
+	player.on_button("fire", false)
+	_check("pulo + arraste: pula e continua atirando", airborne and fired, "no ar=%s tiros=%d" % [str(airborne), mag_start - player.mag])
+
 	print("")
 	print("RESULTADO: %s" % ("OK" if _failed == 0 else "%d falha(s)" % _failed))
 	main.queue_free()

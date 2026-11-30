@@ -1,0 +1,339 @@
+class_name Player
+extends CharacterBody3D
+## Jogador: movimento relativo à câmera, corrida, posturas, pulo, tiro com mira e «subir mira» (atrito no torso),
+## kit médico, EP, recarga automática e parede de gel.
+
+signal stats_changed
+signal damage_popup(screen_pos: Vector2, text: String, color: Color)
+
+const MAX_HP := 200.0
+const RANGE := 150.0
+const ACCEL := 22.0
+const GRAVITY := 14.0
+const MEDKIT_TIME := 5.0
+const MEDKIT_HEAL := 75.0
+const RELOAD_S := 2.0
+const ASSIST_CONE := 0.0436332   # 2,5 graus: cone do travamento magnético
+const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
+const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito e sobe até a cabeça
+const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
+const SIGHT_FOV := [70.0, 62.0, 40.0, 22.0, 12.0]
+const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
+
+var weapon: WeaponConfig = WeaponConfig.new()
+var posture: PostureConfig = PostureConfig.new()
+
+var hp := MAX_HP
+var ep := 40.0
+var medkits := 2
+var mag := 30
+var reserve := 120
+var reloading := false
+var reload_left := 0.0
+var fire_cd := 0.0
+var move_vec := Vector2.ZERO
+var sprint_held := false
+var fire_held := false
+var medkit_held := false
+var medkit_t := 0.0
+var jump_pending := false
+var aim_on := false
+var sight_index := 0
+var posture_state := 0   # 0 em pé, 1 agachado, 2 deitado
+var body_yaw := 0.0
+var locked := false      # travamento magnético ativo sobre um alvo
+var cam_rig: CameraRig
+var gel_walls: Array = []
+
+var _col: CollisionShape3D
+var _shape: CapsuleShape3D
+var _mesh: MeshInstance3D
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1 | 16
+	_shape = CapsuleShape3D.new()
+	_shape.radius = 0.35
+	_shape.height = posture.stand_height
+	_col = CollisionShape3D.new()
+	_col.shape = _shape
+	add_child(_col)
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.35
+	cm.height = posture.stand_height
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.35, 0.42, 0.3)
+	_mesh = MeshInstance3D.new()
+	_mesh.mesh = cm
+	_mesh.material_override = mat
+	add_child(_mesh)
+	set_posture(0)
+	cam_rig = CameraRig.new()
+	add_child(cam_rig)
+	cam_rig.setup(self)
+	cam_rig.yaw = rotation.y
+
+
+func _physics_process(delta: float) -> void:
+	fire_cd = maxf(0.0, fire_cd - delta)
+	if reloading:
+		reload_left -= delta
+		if reload_left <= 0.0:
+			_finish_reload()
+	_update_medkit(delta)
+	_convert_ep(delta)
+
+	# entrada: analógico da tela (y positivo = frente) somada às setas do teclado (para testes no computador)
+	var kb := Input.get_vector("ui_left", "ui_right", "ui_down", "ui_up")
+	var inp := (move_vec + kb).limit_length(1.0)
+	var moving := inp.length() > 0.08
+	var yaw := cam_rig.yaw
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var wish := right * inp.x + fwd * inp.y
+
+	var can_run := posture_state == 0 and not aim_on and not fire_held
+	var sprinting := can_run and moving and (sprint_held or inp.length() > 0.92)
+	var speed := posture.walk_speed
+	if sprinting:
+		speed = posture.sprint_speed
+	elif posture_state == 1:
+		speed = posture.walk_speed * posture.crouch_speed_factor
+	elif posture_state == 2:
+		speed = posture.walk_speed * posture.prone_speed_factor
+	elif aim_on:
+		speed = posture.walk_speed * 0.6
+
+	var target_v := Vector3.ZERO
+	if moving:
+		target_v = wish.normalized() * inp.length() * speed
+	velocity.x = move_toward(velocity.x, target_v.x, ACCEL * delta)
+	velocity.z = move_toward(velocity.z, target_v.z, ACCEL * delta)
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	elif jump_pending and posture_state == 0:
+		velocity.y = posture.jump_velocity
+	jump_pending = false
+	move_and_slide()
+
+	# corpo: segue o movimento; ao mirar ou atirar, gira para a direção da mira
+	var facing := body_yaw
+	if fire_held or aim_on:
+		facing = yaw
+	elif moving:
+		facing = atan2(-wish.x, -wish.z)
+	body_yaw = lerp_angle(body_yaw, facing, clampf(delta * 12.0, 0.0, 1.0))
+	rotation.y = body_yaw
+
+	_aim_assist(delta)
+	if fire_held:
+		_try_fire()
+	stats_changed.emit()
+
+
+# ---------- entrada vinda do HUD ----------
+
+func on_button(id: String, down: bool) -> void:
+	match id:
+		"fire":
+			fire_held = down
+		"sprint":
+			sprint_held = down
+		"jump":
+			if down:
+				jump_pending = true
+		"crouch":
+			if down:
+				set_posture(0 if posture_state == 1 else 1)
+		"prone":
+			if down:
+				set_posture(0 if posture_state == 2 else 2)
+		"aim":
+			if down:
+				aim_on = not aim_on
+				cam_rig.fov_target = SIGHT_FOV[sight_index] if aim_on else 70.0
+		"sight":
+			if down:
+				sight_index = (sight_index + 1) % SIGHT_NAMES.size()
+				if aim_on:
+					cam_rig.fov_target = SIGHT_FOV[sight_index]
+		"reload":
+			if down:
+				start_reload()
+		"medkit":
+			medkit_held = down
+		"gel":
+			if down:
+				place_gel()
+		"freelook":
+			cam_rig.set_freelook(down)
+	stats_changed.emit()
+
+
+func on_look_drag(rel: Vector2) -> void:
+	cam_rig.look(rel, _settings().deg_per_px(current_sens_key()))
+
+
+## Arrasto do botão de atirar. Com travamento no torso, o arrasto para cima é retido (atrito) até vencer o limiar.
+func on_fire_drag(rel: Vector2, dt: float) -> void:
+	var up_speed := -rel.y / maxf(dt, 0.001)
+	var fy := rel.y
+	if locked and rel.y < 0.0 and up_speed < BREAK_PX_S:
+		fy = rel.y * FRICTION
+	cam_rig.look(Vector2(rel.x, fy), _settings().deg_per_px(current_sens_key()))
+
+
+func _settings() -> Node:
+	return get_node("/root/Settings")
+
+
+func current_sens_key() -> String:
+	if cam_rig.freelook:
+		return "freelook"
+	if aim_on:
+		return SIGHT_KEYS[sight_index]
+	return "general"
+
+
+# ---------- mira, tiro e subir mira ----------
+
+func _aim_assist(delta: float) -> void:
+	locked = false
+	if not fire_held or _settings().precision_mode == 2:
+		return
+	if _settings().precision_mode == 1 and aim_on:
+		return
+	var cam := cam_rig.camera
+	var fwd := -cam.global_transform.basis.z
+	var best := ASSIST_CONE
+	var best_t: Target = null
+	for node in get_tree().get_nodes_in_group("targets"):
+		var t := node as Target
+		if t == null or not t.visible:
+			continue
+		var dir := (t.torso_position() - cam.global_position).normalized()
+		var ang := fwd.angle_to(dir)
+		if ang < best:
+			best = ang
+			best_t = t
+	if best_t == null:
+		return
+	locked = true
+	# travamento magnético: puxa a mira suavemente para o centro do torso
+	var dir2 := (best_t.torso_position() - cam.global_position).normalized()
+	var want_yaw := atan2(-dir2.x, -dir2.z)
+	var want_pitch := -asin(clampf(dir2.y, -1.0, 1.0))
+	var k := clampf(delta * 6.0, 0.0, 1.0)
+	cam_rig.yaw = lerp_angle(cam_rig.yaw, want_yaw, k)
+	cam_rig.pitch = lerpf(cam_rig.pitch, want_pitch, k)
+
+
+func _try_fire() -> void:
+	if fire_cd > 0.0 or reloading:
+		return
+	if mag <= 0:
+		start_reload()
+		return
+	fire_cd = weapon.fire_interval
+	mag -= 1
+	if mag == 0 and reserve > 0:
+		start_reload()          # recarga automática ao esvaziar o pente
+	stats_changed.emit()
+	var cam := cam_rig.camera
+	var from := cam.global_position
+	var to := from + (-cam.global_transform.basis.z) * RANGE
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4 | 8 | 16)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var col := hit.collider as CollisionObject3D
+	if col == null:
+		return
+	if col.has_meta("gel"):
+		(col as GelWall).take_damage(weapon.damage)
+		return
+	if col.has_meta("target"):
+		var tgt := col.get_meta("target") as Target
+		var region: String = col.get_meta("region")
+		var mult := weapon.head_multiplier if region == "head" else weapon.torso_multiplier
+		var dmg := weapon.damage * mult
+		tgt.take_damage(dmg)
+		var colr := Color(1.0, 0.1, 0.1) if region == "head" else Color(1.0, 0.9, 0.2)
+		damage_popup.emit(cam.unproject_position(hit.position), str(int(round(dmg))), colr)
+
+
+func start_reload() -> void:
+	if reloading or reserve <= 0 or mag >= weapon.magazine:
+		return
+	reloading = true
+	reload_left = RELOAD_S
+
+
+func _finish_reload() -> void:
+	var take := mini(weapon.magazine - mag, reserve)
+	mag += take
+	reserve -= take
+	reloading = false
+	reload_left = 0.0
+
+
+# ---------- posturas, cura, EP e parede de gel ----------
+
+func set_posture(s: int) -> void:
+	posture_state = s
+	var h := posture.stand_height
+	_col.rotation_degrees = Vector3.ZERO
+	_mesh.rotation_degrees = Vector3.ZERO
+	if s == 1:
+		h = posture.stand_height * posture.crouch_height_factor
+	elif s == 2:
+		h = posture.stand_height
+		_col.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_shape.height = h
+	var cm := _mesh.mesh as CapsuleMesh
+	cm.height = h
+	var center := Vector3(0.0, 0.35, 0.0) if s == 2 else Vector3(0.0, h * 0.5, 0.0)
+	_col.position = center
+	_mesh.position = center
+
+
+func _update_medkit(delta: float) -> void:
+	var still := move_vec.length() < 0.05 and not fire_held and not aim_on
+	if medkit_held and still and medkits > 0 and hp < MAX_HP:
+		medkit_t += delta
+		if medkit_t >= MEDKIT_TIME:
+			hp = minf(MAX_HP, hp + MEDKIT_HEAL)
+			medkits -= 1
+			medkit_t = 0.0
+	else:
+		medkit_t = 0.0
+
+
+func _convert_ep(delta: float) -> void:
+	if ep > 0.0 and hp < MAX_HP:
+		var m := minf(ep, 6.0 * delta)
+		ep -= m
+		hp = minf(MAX_HP, hp + m)
+
+
+func place_gel() -> void:
+	var yaw := cam_rig.yaw
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var p := global_position + fwd * 2.5
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 3, 0), p + Vector3(0, -3, 0), 1)
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	var ground := global_position.y
+	if not r.is_empty():
+		ground = r.position.y
+	var wall := GelWall.new()
+	wall.position = Vector3(p.x, ground, p.z)
+	wall.rotation.y = yaw
+	get_parent().add_child(wall)
+	gel_walls.append(wall)
+	if gel_walls.size() > 3:
+		var old = gel_walls.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()

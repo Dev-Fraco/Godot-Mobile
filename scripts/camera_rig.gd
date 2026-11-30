@@ -1,0 +1,58 @@
+class_name CameraRig
+extends Node3D
+## Câmera em terceira pessoa, desacoplada do corpo:
+##  - yaw/pitch: direção de mira (o corpo gira para ela ao atirar ou mirar);
+##  - olhadinha (free look): gira a câmera sem mudar o yaw da mira nem a direção do corpo; ao soltar, volta atrás do corpo.
+## Hierarquia: CameraRig (topo, segue o jogador) -> SpringArm3D (ombro direito, sem atravessar paredes) -> Camera3D.
+
+const HEIGHT := 1.5
+const ARM_LENGTH := 3.2
+const SHOULDER := 0.55
+const PITCH_MIN := -1.2217305   # -70 graus (negativo = olhando para cima)
+const PITCH_MAX := 1.3089969    # +75 graus (positivo = olhando para baixo)
+
+var target: Node3D
+var yaw := 0.0
+var pitch := 0.0
+var look_offset := 0.0
+var freelook := false
+var camera: Camera3D
+var _arm: SpringArm3D
+
+
+func setup(t: Node3D) -> void:
+	target = t
+	top_level = true
+	_arm = SpringArm3D.new()
+	_arm.spring_length = ARM_LENGTH
+	_arm.collision_mask = 1 | 16      # environment e parede de gel
+	_arm.margin = 0.2
+	_arm.position = Vector3(SHOULDER, 0.0, 0.0)
+	add_child(_arm)
+	camera = Camera3D.new()
+	camera.fov = 70.0
+	camera.current = true
+	_arm.add_child(camera)
+
+
+func look(rel: Vector2, deg_per_px: float) -> void:
+	if freelook:
+		look_offset -= deg_to_rad(rel.x * deg_per_px)
+	else:
+		yaw -= deg_to_rad(rel.x * deg_per_px)
+	# arrastar para cima olha para cima (pitch diminui); para baixo, olha para baixo
+	pitch = clampf(pitch + deg_to_rad(rel.y * deg_per_px), PITCH_MIN, PITCH_MAX)
+
+
+func set_freelook(on: bool) -> void:
+	freelook = on
+
+
+func _process(delta: float) -> void:
+	if target == null:
+		return
+	if not freelook:
+		look_offset = lerpf(look_offset, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	global_position = target.global_position + Vector3(0.0, HEIGHT, 0.0)
+	rotation = Vector3(0.0, yaw + look_offset, 0.0)
+	_arm.rotation = Vector3(-pitch, 0.0, 0.0)

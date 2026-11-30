@@ -1,0 +1,8 @@
+# cache do Godot (recriado ao abrir o projeto)
+.godot/
+*.tmp
+# builds locais
+build/
+# chaves de assinatura nunca vão para o repositório
+*.keystore
+*.jks

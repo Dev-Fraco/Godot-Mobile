@@ -10,6 +10,10 @@ func _ready() -> void:
 	var player := PLAYER_SCENE.instantiate() as Player
 	add_child(player)
 	player.global_position = Vector3(0.0, 0.0, 12.0)
+	var ally := Ally.new()
+	add_child(ally)
+	ally.global_position = player.global_position + Ally.FOLLOW_OFFSET
+	ally.bind(player)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var hud := Hud.new()
@@ -17,6 +21,7 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
 	hud.bind(player)
+	hud.set_squad([ally])
 	hud.config_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/settings.tscn"))
 	var st := get_node("/root/Settings")
 	if st.open_hud_edit:

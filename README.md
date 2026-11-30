@@ -32,6 +32,7 @@ No computador, com o Godot 4.3:
 - `godot --headless --path . -s res://tests/smoke_test.gd` roda a checagem de câmera, tiro, parede de gel e agachar.
 - `godot --headless --path . -s res://tests/settings_test.gd` roda a checagem das configurações e do layout do HUD.
 - `godot --headless --path . -s res://tests/pickup_test.gd` checa os pickups de capacete e colete (troca, espera de respawn).
+- `godot --headless --path . -s res://tests/ally_test.gd` checa o aliado: ponto de seguir, escolha de alvo, tiro com intervalo, visão bloqueada por parede e seguir o jogador.
 - `xvfb-run -a godot --path . --rendering-method gl_compatibility -s res://tests/shot_test.gd` salva capturas do personagem parado, correndo, pulando e agachado.
 
 ## Regras do repositório

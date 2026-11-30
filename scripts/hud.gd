@@ -34,6 +34,7 @@ const LOOK_X := 0.42
 const EDIT_PANEL := [["mais", "TAMANHO +"], ["menos", "TAMANHO -"], ["opa_mais", "OPAC +"], ["opa_menos", "OPAC -"], ["salvar", "SALVAR"], ["sair", "SAIR"]]
 
 var player: Player
+var squad: Array = []        # aliados (Ally) mostrados na lista do esquadrão
 var edit_mode := false
 var _layout := {}          # id -> {x, y, s, a}
 var _sel := ""
@@ -49,6 +50,10 @@ var _popups: Array = []
 
 func _ready() -> void:
 	_load_layout()
+
+
+func set_squad(list: Array) -> void:
+	squad = list
 
 
 func bind(p: Player) -> void:
@@ -369,6 +374,11 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 		"Capacete: nível %d (%d)   Colete: nível %d (%d)" % [player.helmet, int(player.helmet_dur), player.vest, int(player.vest_dur)]]
 	for i in lines.size():
 		draw_string(font, Vector2(20, 40 + i * 22), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+	# lista do esquadrão (abaixo das armas, à direita)
+	for i in squad.size():
+		var a := squad[i] as Ally
+		var sq := "Aliado %d: %s  %d / %d HP" % [i + 1, "vivo" if a.hp > 0.0 else "caído", int(a.hp), int(Ally.MAX_HP)]
+		draw_string(font, Vector2(20, 84 + i * 20), sq, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 15, Color(0.6, 1, 0.7))
 	if player.medkit_t > 0.0:
 		var f := clampf(player.medkit_t / Player.MEDKIT_TIME, 0.0, 1.0)
 		draw_rect(Rect2(center.x - 100, center.y + 60, 200 * f, 10), Color(0.4, 1, 0.5))

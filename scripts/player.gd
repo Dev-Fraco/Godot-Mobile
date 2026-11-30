@@ -12,6 +12,8 @@ const ACCEL := 22.0
 const GRAVITY := 14.0
 const MEDKIT_TIME := 5.0
 const INHALE_TIME := 2.0
+const KNOCK_TIME := 12.0          # tempo nocauteado antes de reaparecer (sem aliados para ajudar)
+const SPAWN := Vector3(0.0, 0.0, 12.0)
 const INHALE_HEAL := 20.0
 const MEDKIT_HEAL := 75.0
 const RELOAD_S := 2.0
@@ -31,6 +33,8 @@ var _ammo: Array = [[30, 120], [12, 48]]   # [pente, reserva] de cada arma enqua
 var weapon: WeaponConfig = weapons[0] as WeaponConfig
 var posture: PostureConfig = load("res://resources/postura_padrao.tres") as PostureConfig
 var inhalers := 2
+var knocked := false
+var _knock_t := 0.0
 ## Proteção: nível 0 (nada) a 4. A redução por região e a durabilidade são referências iniciais e configuráveis.
 const HELMET_HEAD_REDUCTION := [0.0, 0.33, 0.45, 0.57, 0.69]
 const VEST_BODY_REDUCTION := [0.0, 0.15, 0.25, 0.35, 0.45]
@@ -97,6 +101,12 @@ func _physics_process(delta: float) -> void:
 		reload_left -= delta
 		if reload_left <= 0.0:
 			_finish_reload()
+	tick_knock(delta)
+	if knocked:
+		move_vec = Vector2.ZERO
+		sprint_held = false
+		fire_held = false
+		jump_pending = false
 	_update_medkit(delta)
 	_update_inhaler(delta)
 	_convert_ep(delta)
@@ -312,8 +322,36 @@ func take_damage(amount: float, region: String) -> float:
 		dmg *= 1.0 - VEST_BODY_REDUCTION[vest]
 		vest_dur = maxf(0.0, vest_dur - amount)
 	hp = maxf(0.0, hp - dmg)
+	if hp <= 0.0 and not knocked:
+		_knock()
 	stats_changed.emit()
 	return dmg
+
+
+## Nocaute: sem vida, o personagem cai e fica parado por KNOCK_TIME. Sem aliados, ninguém vem ajudar.
+func _knock() -> void:
+	knocked = true
+	_knock_t = KNOCK_TIME
+	set_posture(2)
+	if _humanoid != null:
+		_humanoid.set_prone(true)
+
+
+## Avança o tempo de nocaute; ao acabar, reaparece com a vida cheia no ponto de partida.
+func tick_knock(delta: float) -> void:
+	if not knocked:
+		return
+	_knock_t -= delta
+	if _knock_t <= 0.0:
+		knocked = false
+		hp = MAX_HP
+		global_position = SPAWN
+		set_posture(0)
+		stats_changed.emit()
+
+
+func knock_time_left() -> float:
+	return maxf(0.0, _knock_t)
 
 
 func equip_armor(kind: String, level: int) -> void:

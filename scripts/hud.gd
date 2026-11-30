@@ -308,7 +308,10 @@ func _draw() -> void:
 		var pressed: bool = _pointer_button.values().has(id)
 		draw_circle(c, r, Color(1, 0.8, 0.1, 0.45 * a) if pressed else Color(1, 1, 1, 0.14 * a))
 		draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.55 * a), 2.5)
-		draw_string(font, c + Vector2(-r, 6), str(b[4]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 * a))
+		var label := str(b[4])
+		if id == "fire" and player != null and player.knocked:
+			label = "AJUDA"       # sem aliados por perto, ninguém responde
+		draw_string(font, c + Vector2(-r, 6), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 * a))
 	# marcação do que está selecionado no modo de edição
 	if edit_mode and _sel != "":
 		var sc := _center(_sel, size)
@@ -336,6 +339,9 @@ func _draw_edit_panel(size: Vector2, font: Font) -> void:
 
 func _draw_player_state(size: Vector2, font: Font) -> void:
 	var center := size * 0.5
+	if player.knocked:
+		draw_string(font, Vector2(0, center.y - 80), "NOCAUTEADO  %d s" % int(ceil(player.knock_time_left())),
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(1, 0.4, 0.3))
 	var col := Color(1, 0.15, 0.15) if player.locked else Color(1, 1, 1, 0.9)
 	draw_line(center + Vector2(-14, 0), center + Vector2(-5, 0), col, 2.0)
 	draw_line(center + Vector2(5, 0), center + Vector2(14, 0), col, 2.0)

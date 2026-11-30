@@ -113,6 +113,16 @@ func _run() -> void:
 	player.on_button("fire", false)
 	_check("pulo + arraste: pula e continua atirando", airborne and fired, "no ar=%s tiros=%d" % [str(airborne), mag_start - player.mag])
 
+	# 8) nocaute: sem vida, cai, fica parado e reaparece com a vida cheia depois do tempo
+	player.hp = 200.0
+	player.knocked = false
+	player.take_damage(250.0, "body")
+	_check("sem vida: nocauteado", player.knocked and player.hp == 0.0)
+	player.tick_knock(5.0)
+	_check("nocauteado continua caído antes do tempo", player.knocked)
+	player.tick_knock(Player.KNOCK_TIME)
+	_check("reaparece com a vida cheia depois do tempo", not player.knocked and player.hp == Player.MAX_HP and player.global_position.is_equal_approx(Player.SPAWN))
+
 	print("")
 	print("RESULTADO: %s" % ("OK" if _failed == 0 else "%d falha(s)" % _failed))
 	main.queue_free()

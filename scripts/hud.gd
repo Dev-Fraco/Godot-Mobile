@@ -409,6 +409,17 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 			continue
 		var m := Vector2(d.dot(right), d.dot(fwd)) * scale
 		draw_circle(c + Vector2(m.x, -m.y), 3.5, Color(1, 0.3, 0.3))
+	# aliados do esquadrão: verde se vivos, cinza se caídos
+	for a in squad:
+		var ally := a as Ally
+		if ally == null:
+			continue
+		var d := Vector2(ally.global_position.x - player.global_position.x, ally.global_position.z - player.global_position.z)
+		if d.length() > 40.0:
+			continue
+		var m := Vector2(d.dot(right), d.dot(fwd)) * scale
+		var acol := Color(0.4, 1, 0.5) if ally.hp > 0.0 else Color(0.6, 0.6, 0.6)
+		draw_circle(c + Vector2(m.x, -m.y), 3.5, acol)
 	# jogador: ponto e seta da frente
 	draw_circle(c, 4.0, Color.WHITE)
 	draw_line(c, c + Vector2(0, -r * 0.7), Color(1, 0.9, 0.3), 2.0)

@@ -44,7 +44,7 @@ func _run() -> void:
 
 	# 1) qualquer canto e distância: a prévia fica verde e a muralha é colocada
 	var pontos := [["frente", Vector3(0, 0, 12), 0.0], ["lado", Vector3(0, 0, 12), PI / 2],
-		["canto", Vector3(-36, 0, 28), 0.0], ["perto da parede", Vector3(-2, 0, -2), 0.0], ["longe", Vector3(0, 0, 30), 0.0]]
+		["canto (olhando para o centro do campo)", Vector3(-36, 0, 28), -PI / 2.0], ["perto da parede", Vector3(-2, 0, -2), 0.0], ["longe", Vector3(0, 0, 30), 0.0]]
 	for pt in pontos:
 		var ok := await _coloca(p, pt[1], pt[2])
 		_check("coloca a muralha: %s" % pt[0], ok and p.muralhas.size() > 0 and p.muralhas.back().is_inside_tree())

@@ -45,6 +45,11 @@ func _build_field() -> void:
 	make_box(Vector3(80, 4, 1), Vector3(0, 2, -40), Color(0.45, 0.45, 0.42), 1)
 	make_box(Vector3(80, 4, 1), Vector3(0, 2, 40), Color(0.45, 0.45, 0.42), 1)
 	make_box(Vector3(1, 4, 80), Vector3(-40, 2, 0), Color(0.45, 0.45, 0.42), 1)
+	# estante encostada na parede esquerda (fundo a 0,3 m da parede, frente voltada para o campo)
+	var estante := Prateleira.new()
+	estante.name = "Prateleira"
+	add_child(estante)
+	estante.position = Vector3(-38.75, 0.0, 0.0)
 	make_box(Vector3(1, 4, 80), Vector3(40, 2, 0), Color(0.45, 0.45, 0.42), 1)
 	# coberturas
 	make_box(Vector3(2.4, 1.2, 0.7), Vector3(-6, 0.6, 2), Color(0.36, 0.27, 0.18), 1)

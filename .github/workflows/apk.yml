@@ -1,6 +1,6 @@
 name: APK Godot
 
-# Gera o APK de teste do protótipo Godot 4.3 (exportação de depuração, assinada com a chave de debug do Android).
+# Gera o APK de teste do protótipo Godot 4.6 (exportação de depuração, assinada com a chave de debug do Android).
 # Dispara a cada push na branch teste/godot e manualmente. O APK sai na aba Actions > Artifacts.
 
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.6"
 
 jobs:
   apk:

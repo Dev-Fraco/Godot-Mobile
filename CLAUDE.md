@@ -1,6 +1,6 @@
-# CLAUDE.md — Sem Limites (Godot 4.3, mobile)
+# CLAUDE.md — Sem Limites (Godot 4.6, mobile)
 
-Projeto: protótipo tático/battle royale de terceira pessoa para celular Android, em **Godot 4.3 com GDScript**. O nome interno em `project.godot` é "Prototipo Tatico"; o jogo é "Sem Limites – Battle Royale". Não renomeie o projeto sem pedido explícito.
+Projeto: protótipo tático/battle royale de terceira pessoa para celular Android, em **Godot 4.6 com GDScript**. O nome interno em `project.godot` é "Prototipo Tatico"; o jogo é "Sem Limites – Battle Royale". Não renomeie o projeto sem pedido explícito.
 
 A skill `sem-limites-godot-developer` (em `.claude/skills/`) tem o detalhe técnico: física, câmera, HUD, armas, testes e otimização. Leia-a antes de programar.
 
@@ -33,9 +33,9 @@ A skill `sem-limites-godot-developer` (em `.claude/skills/`) tem o detalhe técn
 
 ## Ferramentas
 
-- **Godot MCP (OREBRON):** não instalado. O README exige Godot 4.4 ou mais novo, e este projeto está em 4.3. Não instale até migrar a engine, o que não foi pedido.
-- **GUT:** instalado em `addons/gut` (versão 9.3.1, a última compatível com Godot 4.3). A 9.5+ exige Godot 4.5+; a 9.6.1 usa classes de 4.4+.
-- **Godot 4.3-stable** é o binário de referência. Se não houver `godot` no PATH, baixe `Godot_v4.3-stable_linux.x86_64` das releases oficiais.
+- **Godot MCP (OREBRON):** exige Godot 4.4 ou mais novo; o projeto está em 4.6.
+- **GUT:** instalado em `addons/gut` (versão 9.6.1, que declara suporte ao Godot 4.6). A 9.3.1 não roda no 4.6 (classe `Logger` conflita com a nativa).
+- **Godot 4.6-stable** é o binário de referência. Se não houver `godot` no PATH, baixe `Godot_v4.6-stable_linux.x86_64.zip` das releases oficiais.
 
 ## Git
 

@@ -1,9 +1,9 @@
 ---
 name: sem-limites-godot-developer
-description: Desenvolvedor especialista em Godot 4.3 (GDScript) para o jogo mobile Sem Limites (battle royale, terceira pessoa, Android). Use ao programar, testar, depurar ou revisar qualquer parte deste projeto: física, câmera touch, animação, personagem, armas, combate, HUD, multiplayer, otimização e testes.
+description: Desenvolvedor especialista em Godot 4.6 (GDScript) para o jogo mobile Sem Limites (battle royale, terceira pessoa, Android). Use ao programar, testar, depurar ou revisar qualquer parte deste projeto: física, câmera touch, animação, personagem, armas, combate, HUD, multiplayer, otimização e testes.
 ---
 
-# Sem Limites — desenvolvedor Godot 4.3
+# Sem Limites — desenvolvedor Godot 4.6
 
 Leia `CLAUDE.md` na raiz antes de mudar qualquer coisa. Este arquivo traz o conhecimento técnico do projeto.
 

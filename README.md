@@ -1,4 +1,4 @@
-# Protótipo tático em Godot 4.3
+# Protótipo tático em Godot 4.6
 
 Protótipo de terceira pessoa para testes no celular. Escrito do zero, sem ativos proprietários.
 
@@ -28,7 +28,7 @@ O APK é de depuração, assinado com a chave de debug gerada no próprio workfl
 
 ## Testes
 
-No computador, com o Godot 4.3:
+No computador, com o Godot 4.6:
 - `godot --headless --path . -s res://tests/smoke_test.gd` roda a checagem de câmera, tiro, parede de gel e agachar.
 - `godot --headless --path . -s res://tests/settings_test.gd` roda a checagem das configurações e do layout do HUD.
 - `godot --headless --path . -s res://tests/pickup_test.gd` checa os pickups de capacete e colete (troca, espera de respawn).

@@ -309,6 +309,7 @@ func _try_fire() -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4 | 8 | 16)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	Tracer.spawn(get_parent(), _anim.muzzle_position(), to if hit.is_empty() else hit.position)
 	if hit.is_empty():
 		return
 	var col := hit.collider as CollisionObject3D

@@ -19,6 +19,7 @@ var _playback: AnimationNodeStateMachinePlayback
 var _state := ""
 var _gun: BoneAttachment3D
 var _gun_holder: Node3D
+var _muzzle_z := 0.0            # ponta do cano no eixo local do suporte da arma
 
 
 func _ready() -> void:
@@ -151,11 +152,19 @@ func set_weapon(long_gun: bool) -> void:
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.15, 0.15, 0.17)
 	var length := 0.62 if long_gun else 0.30
+	_muzzle_z = (length + 0.19) if long_gun else (length + 0.02)   # cano (ou corpo da pistola) até a ponta
 	_gun_part(Vector3(0.05, 0.08, length), Vector3(0.0, 0.0, length * 0.5), metal)   # corpo
 	_gun_part(Vector3(0.035, 0.09, 0.035), Vector3(0.0, -0.08, -0.02), metal)       # empunhadura
 	if long_gun:
 		_gun_part(Vector3(0.03, 0.03, 0.22), Vector3(0.0, 0.02, length + 0.08), metal)  # cano
 		_gun_part(Vector3(0.04, 0.08, 0.20), Vector3(0.0, 0.0, -0.12), metal)            # coronha
+
+
+## Ponto de saída da bala: a ponta do cano. Sem arma, a altura do peito.
+func muzzle_position() -> Vector3:
+	if _gun_holder == null:
+		return global_position + Vector3(0, 1.4, 0)
+	return _gun_holder.global_transform * Vector3(0, 0.02, _muzzle_z)
 
 
 func _gun_part(size: Vector3, pos: Vector3, mat: Material) -> void:

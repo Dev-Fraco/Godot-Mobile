@@ -3,20 +3,12 @@ extends Control
 ## Coordenadas da arte (1870x841): os controles reais ficam sobre as áreas da imagem; o toque usa o mesmo caminho dos demais controles.
 ## Abas: SENSIBILIDADE (barras), CONTROLES (modo de mira), GRÁFICOS (sombras), EXIBIÇÃO, ÁUDIO, SOBRE, EDITAR HUD.
 
+const SettingsScript := preload("res://scripts/settings.gd")
 const ART := "res://assets/settings/fundo_configuracoes.png"
 const W := 1870.0
 const H := 841.0
-# barras de sensibilidade: id, rótulo (já está na arte; só para referência), y do trilho
-const ROWS := [
-	["general", 205.0],
-	["red_dot", 263.0],
-	["scope_2x", 321.0],
-	["scope_4x", 380.0],
-	["scope_8x", 438.0],
-	["sens_x", 496.0],
-	["sens_y", 552.0],
-	["freelook", 614.0],
-]
+# posição (y) do trilho de cada opção, na ordem de Settings.OPTIONS (a ordem e os nomes vêm de lá)
+const ROW_Y := [205.0, 263.0, 321.0, 380.0, 438.0, 496.0, 552.0, 614.0]
 const TRACK_X0 := 785.0
 const TRACK_X1 := 1682.0
 const VALUE_X0 := 1708.0
@@ -88,9 +80,11 @@ func _place(c: Control, x0: float, y0: float, x1: float, y1: float) -> void:
 
 func _build_sensibilidade() -> void:
 	var knob := _knob_texture()
-	for row in ROWS:
-		var key: String = row[0]
-		var yc: float = row[1]
+	var opcoes: Array = SettingsScript.OPTIONS
+	assert(opcoes.size() == ROW_Y.size(), "uma posição de trilho para cada opção")
+	for i in opcoes.size():
+		var key: String = opcoes[i][0]
+		var yc: float = ROW_Y[i]
 		# faixa escura atrás da barra: esconde a bolinha e o trilho que a arte desenhou (a barra real é desenhada por cima)
 		var fundo_barra := ColorRect.new()
 		fundo_barra.color = Color(0.05, 0.05, 0.06, 1.0)
@@ -121,6 +115,7 @@ func _build_sensibilidade() -> void:
 		slider.value_changed.connect(func(v: float) -> void:
 			_st.sens[key] = v
 			valor.text = str(int(v)))
+		slider.drag_ended.connect(func(_mudou: bool) -> void: _st.save_file())   # salva ao soltar a barra
 		_sens_nodes.append(slider)
 		_sens_nodes.append(valor)
 

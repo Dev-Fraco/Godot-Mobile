@@ -88,9 +88,18 @@ func _run() -> void:
 	var sx := _pt(arte, 785 + 0.8 * (1682 - 785), 496)
 	await _drag_to(_pt(arte, 785 + 0.5 * (1682 - 785), 496), sx)
 	_check("Sens X muda com arrasto (toque)", absf(float(st.sens["sens_x"]) - 160.0) < 6.0, "sens_x=%s" % str(st.sens["sens_x"]))
-	# 3) barra Sens Y e Olhadinha por toque
-	await _tap(_pt(arte, 785 + 0.3 * (1682 - 785), 552))
-	_check("Sens Y muda com toque", absf(float(st.sens["sens_y"]) - 54.0) < 12.0, "sens_y=%s" % str(st.sens["sens_y"]))
+	# 3) cada uma das 8 barras, por toque, muda a opção certa e salva no arquivo
+	var rows: Array = load("res://scripts/settings_menu.gd").ROW_Y
+	var opcoes: Array = st.OPTIONS
+	for i in opcoes.size():
+		var id: String = opcoes[i][0]
+		await _tap(_pt(arte, 785 + 0.3 * (1682 - 785), rows[i]))
+		var v := float(st.sens[id])
+		_check("barra '%s' muda o parâmetro '%s' por toque" % [opcoes[i][1], id], absf(v - 60.0) < 4.0, "valor=%s" % str(v))
+	var cfg := ConfigFile.new()
+	cfg.load(st.FILE)
+	_check("valores das barras são salvos no arquivo", absf(float(cfg.get_value("sens", "sens_y", -1)) - float(st.sens["sens_y"])) < 0.01,
+		"arquivo=%s" % str(cfg.get_value("sens", "sens_y", -1)))
 	# 4) aba GRÁFICOS: sombras por toque
 	await _tap(_pt(arte, 175, 480))
 	for i in 10:

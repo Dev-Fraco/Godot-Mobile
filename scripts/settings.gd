@@ -5,7 +5,18 @@ extends Node
 const FILE := "user://settings.cfg"
 ## Graus por pixel de arrasto para a barra em 100. Referência inicial de calibração.
 const BASE_DEG_PER_PX := 0.12
-## Valores base sugeridos pela especificação (0 a 200).
+## Opções de sensibilidade, na ordem da tela: id e nome exibido.
+const OPTIONS := [
+	["general", "Sensibilidade de movimento"],
+	["red_dot", "Ponto vermelho"],
+	["scope_2x", "Mira 2x"],
+	["scope_4x", "Mira 4x"],
+	["scope_8x", "Mira 8x"],
+	["sens_x", "Sens X"],
+	["sens_y", "Sens Y"],
+	["freelook", "Olhadinha"],
+]
+## Valores padrão (0 a 200).
 const DEFAULTS := {
 	"general": 180,
 	"red_dot": 170,
@@ -35,11 +46,14 @@ func deg_per_px(key: String) -> float:
 	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0
 
 
-## Graus por pixel do arrasto de tiro num eixo ("sens_x" ou "sens_y"), escalado pela sensibilidade da mira em uso (key).
-## Com sens_x igual a "general" e key "general", dá o mesmo valor que deg_per_px("general").
-func deg_per_px_fire(axis: String, key: String) -> float:
-	var ref := maxf(float(sens.get("general", 180)), 1.0)
-	return BASE_DEG_PER_PX * float(sens.get(axis, 100)) / 100.0 * float(sens.get(key, 100)) / ref
+## Graus por pixel de um eixo do arrasto de TIRO ("sens_x" = horizontal, "sens_y" = vertical), no contexto key.
+## Sens X e Sens Y só valem para o arrasto de tiro; a movimentação normal usa deg_per_px (Sensibilidade de movimento).
+## Contexto key:
+## "general" (movimento), "red_dot", "scope_2x", "scope_4x", "scope_8x" (mira) ou "freelook" (olhadinha).
+## Eixo relativo ao padrão (180 em X, 170 em Y): com os padrões, o valor é o mesmo de deg_per_px(key).
+func deg_per_axis(axis: String, key: String) -> float:
+	var norm := float(sens.get(axis, DEFAULTS[axis])) / float(DEFAULTS[axis])
+	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0 * norm
 
 
 func save_file() -> void:

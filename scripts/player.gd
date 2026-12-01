@@ -236,6 +236,7 @@ func on_button(id: String, down: bool) -> void:
 
 
 func on_look_drag(rel: Vector2) -> void:
+	# movimentação normal da câmera: Sensibilidade de movimento (ou a barra da mira / olhadinha em uso)
 	cam_rig.look(rel, _settings().deg_per_px(current_sens_key()))
 
 
@@ -245,10 +246,10 @@ func on_fire_drag(rel: Vector2, dt: float) -> void:
 	var fy := rel.y
 	if locked and rel.y < 0.0 and up_speed < BREAK_PX_S:
 		fy = rel.y * FRICTION
+	# arrasto de tiro: Sens X (horizontal) e Sens Y (vertical), escaladas pela barra do contexto em uso
 	var st := _settings()
 	var key := current_sens_key()
-	# Sens X: horizontal; Sens Y: vertical (subir a mira). Escaladas pela sensibilidade da mira em uso.
-	cam_rig.look_xy(Vector2(rel.x, fy), st.deg_per_px_fire("sens_x", key), st.deg_per_px_fire("sens_y", key))
+	cam_rig.look_xy(Vector2(rel.x, fy), st.deg_per_axis("sens_x", key), st.deg_per_axis("sens_y", key))
 
 
 func _settings() -> Node:

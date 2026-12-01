@@ -37,3 +37,7 @@ pointing/emulate_mouse_from_touch=false
 
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gut/plugin.cfg")

@@ -22,7 +22,7 @@ const BUTTONS := [
 	["reload", 0.66, 0.84, 0.06, "RECARGA"],
 	["medkit", 0.66, 0.66, 0.05, "KIT"],
 	["inhaler", 0.52, 0.66, 0.05, "INAL"],
-	["swap", 0.59, 0.56, 0.05, "TROCA"],
+	["swap", 0.60, 0.585, 0.05, "TROCA"],
 	["sight", 0.58, 0.47, 0.05, "MIRA"],
 	["freelook", 0.47, 0.84, 0.05, "OLHO"],
 ]
@@ -301,9 +301,9 @@ func _draw() -> void:
 	var jc := _center("joystick", size)
 	var jr := _radius("joystick", size)
 	var ja := _alpha("joystick")
-	draw_circle(jc, jr, Color(1, 1, 1, 0.12 * ja))
-	draw_arc(jc, jr, 0.0, TAU, 48, Color(1, 1, 1, 0.55 * ja), 3.0)
-	draw_circle(jc + Vector2(_joy_vec.x, -_joy_vec.y) * jr * 0.5, jr * 0.45, Color(1, 1, 1, 0.35 * ja))
+	draw_circle(jc, jr, Color(0.1, 0.25, 0.27, 0.45 * ja))
+	draw_arc(jc, jr, 0.0, TAU, 48, Color(0.3, 0.9, 0.85, 0.7 * ja), 3.0)
+	draw_circle(jc + Vector2(_joy_vec.x, -_joy_vec.y) * jr * 0.5, jr * 0.45, Color(0.3, 0.9, 0.85, 0.5 * ja))
 	# botões
 	for b in BUTTONS:
 		var id: String = b[0]
@@ -311,12 +311,12 @@ func _draw() -> void:
 		var r := _radius(id, size)
 		var a := _alpha(id)
 		var pressed: bool = _pointer_button.values().has(id)
-		draw_circle(c, r, Color(1, 0.8, 0.1, 0.45 * a) if pressed else Color(1, 1, 1, 0.14 * a))
-		draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.55 * a), 2.5)
+		# botão: retângulo arredondado azul-petróleo; apertado fica âmbar (o toque continua no círculo de raio r)
+		draw_style_box(_button_style(pressed, a), Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)))
 		var label := str(b[4])
 		if id == "fire" and player != null and player.knocked:
 			label = "AJUDA"       # sem aliados por perto, ninguém responde
-		draw_string(font, c + Vector2(-r, 6), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 * a))
+		draw_string(font, c + Vector2(-r, 6), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(0.92, 1, 0.98, 0.95 * a))
 	# marcação do que está selecionado no modo de edição
 	if edit_mode and _sel != "":
 		var sc := _center(_sel, size)
@@ -330,6 +330,16 @@ func _draw() -> void:
 	if player == null:
 		return
 	_draw_player_state(size, font)
+
+
+## Estilo dos botões: fundo azul-petróleo translúcido, borda clara; apertado vira âmbar.
+func _button_style(pressed: bool, a: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1.0, 0.7, 0.2, 0.55 * a) if pressed else Color(0.1, 0.25, 0.27, 0.55 * a)
+	sb.border_color = Color(1.0, 0.85, 0.4, 0.9 * a) if pressed else Color(0.3, 0.9, 0.85, 0.6 * a)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(14)
+	return sb
 
 
 func _draw_edit_panel(size: Vector2, font: Font) -> void:

@@ -26,14 +26,14 @@ func _run() -> void:
 	# nome: corpo, cabeça, membros, cadência, pente, projéteis, atraso, recarga, recarga após tiro
 	var esperado := {
 		"Magnum": [44.0, 170.0, 44.0, 0.7, 6, 1, 0.4, 2.0, false],
-		"Desert Eagle": [60.0, 220.0, 60.0, 0.8, 7, 1, 0.0, 2.0, false],
+		"Desert Eagle": [60.0, 220.0, 60.0, 0.8, 7, 1, 0.3, 2.0, false],
 		"UZI": [15.0, 35.0, 15.0, 0.1, 12, 1, 0.0, 2.0, false],
 		"UMP": [27.0, 58.0, 27.0, 0.2, 32, 1, 0.0, 2.0, false],
 		"AR-15": [44.0, 128.0, 44.0, 0.7, 30, 1, 0.0, 2.0, false],
 		"Scar": [35.0, 107.0, 35.0, 0.3, 32, 1, 0.0, 2.0, false],
 		"Assault Shotgun": [16.0, 45.0, 16.0, 0.8, 8, 6, 0.0, 2.0, false],
 		"Pump Shotgun": [20.0, 45.0, 20.0, 0.5, 5, 6, 0.0, 2.0, false],
-		"G3-Sniper": [80.0, 199.0, 80.0, 0.9, 12, 1, 0.0, 2.0, false],
+		"G3-Sniper": [80.0, 199.0, 80.0, 0.9, 12, 1, 0.0, 2.0, true],
 		"Sniper M-82": [150.0, 900.0, 150.0, 1.0, 12, 1, 0.0, 1.0, true],
 	}
 	var armas := WeaponConfig.catalogo()
@@ -128,7 +128,11 @@ func _run() -> void:
 	_check("M-82: volta a atirar depois da recarga", not jog.reloading)
 	jog.fire_cd = 0.0
 	jog._try_fire()
-	_check("M-82: segundo tiro sai depois da recarga", jog.shots_fired == tiros + 2)
+	_check("M-82: sem mira não atira de novo", jog.shots_fired == tiros + 1, "tiros=%d" % (jog.shots_fired - tiros))
+	jog.aim_on = true
+	jog.fire_cd = 0.0
+	jog._try_fire()
+	_check("M-82: segundo tiro sai com a mira aberta, depois da recarga", jog.shots_fired == tiros + 2)
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

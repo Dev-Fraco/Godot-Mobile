@@ -28,6 +28,8 @@ const SIGHT_4X := 3                # índice da mira 4x em SIGHT_NAMES: também 
 const SIGHT_8X := 4                # índice da mira 8x em SIGHT_NAMES: também usa a foto (a da sniper)
 const SIGHT_FOV := [70.0, 62.0, 38.6, 19.86, 10.0]   # campo de visão por ampliação: 2x (38,6°), 4x (19,86°) e 8x (10°) exatos
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
+const PUNHO := 2                     # slot PUNHO da HUD (índice 2): sem arma na mão
+const FATOR_CORRIDA_SEM_ARMA := 1.2  # corrida 20% mais rápida sem arma
 
 var weapons: Array = [
 	load("res://resources/armas/rifle_assalto.tres"),
@@ -93,6 +95,7 @@ var _anim: AnimCharacter
 
 
 func _ready() -> void:
+	add_to_group("jogadores")
 	collision_layer = 2
 	collision_mask = 1 | 16
 	_shape = CapsuleShape3D.new()
@@ -161,7 +164,7 @@ func _physics_process(delta: float) -> void:
 	var wish := right * inp_dir.x + fwd * inp_dir.y
 	var speed := posture.walk_speed
 	if sprinting:
-		speed = posture.sprint_speed
+		speed = velocidade_corrida()
 	elif posture_state == 1:
 		speed = posture.walk_speed * posture.crouch_speed_factor
 	elif posture_state == 2:
@@ -264,12 +267,11 @@ func on_button(id: String, down: bool) -> void:
 		"estante":
 			if down and estante_proxima() != null:
 				arsenal_pedido.emit()
-		"arma1":
+		"arma1", "arma2", "arma3":
 			if down:
-				select_weapon(0)
-		"arma2":
-			if down:
-				select_weapon(1)
+				if muralha_ghost != null:
+					_toggle_muralha_preview()     # clicar numa arma desliga a prévia da muralha
+				select_weapon(int(id.substr(4)) - 1)
 		"inhaler":
 			if down and inhalers > 0 and _inhale_t <= 0.0:
 				inhalers -= 1
@@ -376,8 +378,10 @@ func _aim_assist(delta: float) -> void:
 
 
 func _try_fire() -> void:
-	if fire_cd > 0.0 or reloading or _gatilho_t < weapon.atraso_inicial:
+	if sem_arma() or fire_cd > 0.0 or reloading or _gatilho_t < weapon.atraso_inicial:
 		return
+	if weapon.exige_mira and not aim_on:
+		return          # sniper: só atira com a mira aberta
 	if mag <= 0 and not weapon.recarga_apos_cada_tiro:
 		start_reload()
 		return
@@ -512,19 +516,35 @@ func swap_weapon() -> void:
 	select_weapon((weapon_index + 1) % weapons.size())
 
 
-## Pega a arma de índice i (slots da HUD). Não faz nada se já está na mão ou se o índice não existe.
+## Pega o slot i da HUD: 0 rifle, 1 pistola, PUNHO = sem arma. Não faz nada se já está na mão ou se o índice não existe.
 func select_weapon(i: int) -> void:
-	if i == weapon_index or i < 0 or i >= weapons.size():
+	if i == weapon_index or i < 0 or i > PUNHO:
 		return
-	_ammo[weapon_index] = [mag, reserve]
+	if not sem_arma():
+		_ammo[weapon_index] = [mag, reserve]     # guarda a munição da arma que estava na mão
 	weapon_index = i
-	weapon = weapons[weapon_index] as WeaponConfig
-	_anim.set_weapon_config(weapon)
-	mag = _ammo[weapon_index][0]
-	reserve = _ammo[weapon_index][1]
 	reloading = false
-	fire_cd = 0.3     # tempo para sacar a arma
+	fire_cd = 0.3     # tempo para sacar a arma (ou guardar)
+	if i == PUNHO:
+		_anim.set_weapon_config(null)            # sem arma na mão
+		mag = 0
+		reserve = 0
+	else:
+		weapon = weapons[i] as WeaponConfig
+		_anim.set_weapon_config(weapon)
+		mag = _ammo[i][0]
+		reserve = _ammo[i][1]
 	stats_changed.emit()
+
+
+## Sem arma (slot PUNHO): não atira nem recarrega.
+func sem_arma() -> bool:
+	return weapon_index == PUNHO
+
+
+## Velocidade da corrida: 20% maior sem arma.
+func velocidade_corrida() -> float:
+	return posture.sprint_speed * (FATOR_CORRIDA_SEM_ARMA if sem_arma() else 1.0)
 
 
 ## Equipa uma arma do arsenal: pistola vai para o slot 2, as demais para o slot 1. Entra com pente e reserva cheios.
@@ -563,13 +583,15 @@ func estante_proxima() -> Prateleira:
 
 ## Munição de cada arma (a da mão usa os valores vivos).
 func ammo_of(i: int) -> Array:
+	if i == PUNHO:
+		return [0, 0]
 	if i == weapon_index:
 		return [mag, reserve]
 	return _ammo[i]
 
 
 func start_reload() -> void:
-	if reloading or reserve <= 0 or mag >= weapon.magazine:
+	if sem_arma() or reloading or reserve <= 0 or mag >= weapon.magazine:
 		return
 	reloading = true
 	reload_left = weapon.tempo_recarga

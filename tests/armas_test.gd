@@ -114,6 +114,7 @@ func _run() -> void:
 		jogador.fire_cd = 0.0
 		jogador.reloading = false
 		jogador._gatilho_t = 10.0      # gatilho apertado há tempo (passa o atraso inicial da Magnum)
+		jogador.aim_on = cfg.exige_mira     # sniper só atira com a mira aberta
 		jogador._try_fire()
 		_check("%s: atira" % cfg.weapon_name, jogador.shots_fired == antes_tiros + 1)
 		# espingarda solta vários projéteis: basta acertar pelo menos um

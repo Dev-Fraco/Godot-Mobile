@@ -29,6 +29,8 @@ extends Resource
 @export var recarga_apos_cada_tiro := false
 ## Enquanto recarrega, a mira é desligada e a câmera volta ao modo normal.
 @export var sai_da_mira_na_recarga := false
+## Só atira com a mira aberta (snipers): sem mira, o gatilho não dispara.
+@export var exige_mira := false
 ## Modelo 3D da arma (GLB) e ícone (silhueta branca para o HUD).
 @export var model: PackedScene
 @export var icon: Texture2D

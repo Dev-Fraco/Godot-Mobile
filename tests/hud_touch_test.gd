@@ -4,6 +4,7 @@ extends SceneTree
 
 var _failed := 0
 var _events: Array = []
+var _config_hits := 0
 
 
 func _initialize() -> void:
@@ -43,6 +44,9 @@ func _run() -> void:
 		quit(1)
 		return
 	hud.button_changed.connect(func(id: String, down: bool) -> void: _events.append([id, down]))
+	for c in hud.config_requested.get_connections():
+		hud.config_requested.disconnect(c["callable"])   # sem trocar de cena no teste
+	hud.config_requested.connect(func() -> void: _config_hits += 1)
 	var size := PHONE
 
 	# 1. todo botão recebe o toque no centro e solta
@@ -55,9 +59,13 @@ func _run() -> void:
 		_touch(hud, pos, false)
 		var got_down := _events.has([id, true])
 		var got_up := _events.has([id, false])
-		if not (got_down and got_up):
+		if id == "config":
+			# AJUSTES não é botão de jogo: abre a configuração
+			if _config_hits == 0:
+				missing.append(id)
+		elif not (got_down and got_up):
 			missing.append(id)
-	_check("os 13 botões recebem toque (press e release)", missing.is_empty(), "sem resposta: %s" % str(missing))
+	_check("todos os botões do HUD recebem toque (AJUSTES abre a configuração)", missing.is_empty(), "sem resposta: %s" % str(missing))
 
 	# 2. efeito de cada botão no jogador (o passo 1 já apertou tudo: zera o estado antes)
 	_events.clear()
@@ -93,10 +101,13 @@ func _run() -> void:
 	_touch(hud, s, true); _touch(hud, s, false)
 	_check("MIRA troca a ampliação", player.sight_index != sight0)
 
-	var sw := hud._center("swap", size)
-	var w0 := player.weapon_index
-	_touch(hud, sw, true); _touch(hud, sw, false)
-	_check("TROCA troca de arma", player.weapon_index != w0)
+	player.select_weapon(0)
+	var sl := hud._center("arma2", size)
+	_touch(hud, sl, true); _touch(hud, sl, false)
+	_check("slot PISTOLA troca para a arma 2", player.weapon_index == 1)
+	var sl1 := hud._center("arma1", size)
+	_touch(hud, sl1, true); _touch(hud, sl1, false)
+	_check("slot RIFLE volta para a arma 1", player.weapon_index == 0)
 
 	player.mag = 5
 	var rl := hud._center("reload", size)

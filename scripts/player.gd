@@ -210,6 +210,16 @@ func on_button(id: String, down: bool) -> void:
 		"swap":
 			if down:
 				swap_weapon()
+		"arma1":
+			if down:
+				select_weapon(0)
+		"arma2":
+			if down:
+				select_weapon(1)
+		"andar":
+			if down:
+				sprint_toggle = false
+				sprint_held = false
 		"inhaler":
 			if down and inhalers > 0 and _inhale_t <= 0.0:
 				inhalers -= 1
@@ -388,8 +398,15 @@ func equip_armor(kind: String, level: int) -> void:
 
 ## Troca rápida: guarda a munição da arma na mão e pega a próxima (cada arma tem o próprio pente e reserva).
 func swap_weapon() -> void:
+	select_weapon((weapon_index + 1) % weapons.size())
+
+
+## Pega a arma de índice i (slots da HUD). Não faz nada se já está na mão ou se o índice não existe.
+func select_weapon(i: int) -> void:
+	if i == weapon_index or i < 0 or i >= weapons.size():
+		return
 	_ammo[weapon_index] = [mag, reserve]
-	weapon_index = (weapon_index + 1) % weapons.size()
+	weapon_index = i
 	weapon = weapons[weapon_index] as WeaponConfig
 	_anim.set_weapon(weapon.weapon_name.contains("Rifle"))
 	mag = _ammo[weapon_index][0]

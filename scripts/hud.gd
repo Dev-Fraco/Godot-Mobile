@@ -9,27 +9,43 @@ signal button_changed(id: String, down: bool)
 signal look_drag(rel: Vector2, dt: float, is_fire: bool)
 signal config_requested
 
-const LAYOUT_FILE := "user://hud_layout.cfg"
+const LAYOUT_FILE := "user://hud_layout_v2.cfg"
 # id, x, y (frações da largura/altura), raio (fração da altura), rótulo
+# Layout de referência: ícones superiores, armas à direita, coluna da esquerda, mirar/pular/agachar/deitar à direita, atirar embaixo.
+# Os rótulos são textos próprios; os ícones da imagem não são usados.
 const BUTTONS := [
-	["fire", 0.90, 0.80, 0.11, "ATIRAR"],
-	["aim", 0.78, 0.84, 0.06, "MIRAR"],
-	["jump", 0.80, 0.58, 0.06, "PULAR"],
-	["crouch", 0.92, 0.60, 0.06, "AGACHAR"],
-	["prone", 0.97, 0.47, 0.05, "DEITAR"],
-	["sprint", 0.19, 0.60, 0.05, "CORRER"],
-	["gel", 0.25, 0.80, 0.06, "MURO"],
-	["janela", 0.36, 0.66, 0.05, "JANELA"],
-	["reload", 0.66, 0.84, 0.06, "RECARGA"],
-	["medkit", 0.66, 0.66, 0.05, "KIT"],
-	["inhaler", 0.52, 0.66, 0.05, "INAL"],
-	["swap", 0.60, 0.585, 0.05, "TROCA"],
-	["sight", 0.58, 0.47, 0.05, "MIRA"],
-	["freelook", 0.47, 0.84, 0.05, "OLHO"],
+	["config", 0.256, 0.212, 0.048, "AJUSTES"],
+	["som", 0.325, 0.212, 0.048, "SOM"],
+	["mic", 0.395, 0.212, 0.048, "MIC"],
+	["chat", 0.462, 0.212, 0.048, "CHAT"],
+	["ping", 0.531, 0.212, 0.048, "PING"],
+	["pet", 0.599, 0.212, 0.048, "PET"],
+	["emoji", 0.667, 0.212, 0.048, "EMOJI"],
+	["arma1", 0.758, 0.287, 0.062, "RIFLE"],
+	["arma2", 0.863, 0.287, 0.062, "PISTOLA"],
+	["arma3", 0.948, 0.287, 0.062, "PUNHO"],
+	["mochila", 0.053, 0.452, 0.077, "MOCHILA"],
+	["medkit", 0.053, 0.616, 0.074, "KIT"],
+	["granada", 0.048, 0.781, 0.069, "GRANADA"],
+	["sprint", 0.205, 0.499, 0.115, "CORRER"],
+	["andar", 0.333, 0.418, 0.069, "ANDAR"],
+	["aim", 0.5455, 0.423, 0.094, "MIRAR"],
+	["sight", 0.936, 0.484, 0.090, "MIRA"],
+	["jump", 0.792, 0.484, 0.106, "PULAR"],
+	["caixa", 0.437, 0.441, 0.080, "CAIXA"],
+	["itens", 0.661, 0.436, 0.080, "ITENS"],
+	["gel", 0.355, 0.632, 0.090, "MURO"],
+	["janela", 0.5455, 0.606, 0.066, "JANELA"],
+	["crouch", 0.681, 0.638, 0.096, "AGACHAR"],
+	["reload", 0.586, 0.771, 0.080, "RECARGA"],
+	["prone", 0.701, 0.850, 0.090, "DEITAR"],
+	["fire", 0.870, 0.771, 0.175, "ATIRAR"],
+	["inhaler", 0.42, 0.80, 0.05, "INAL"],
+	["freelook", 0.42, 0.92, 0.045, "OLHO"],
 ]
-const JOY_X := 0.11
-const JOY_Y := 0.80
-const JOY_R := 0.10
+const JOY_X := 0.182
+const JOY_Y := 0.797
+const JOY_R := 0.154
 const LOOK_X := 0.42
 # painel do modo de edição: id, rótulo
 const EDIT_PANEL := [["mais", "TAMANHO +"], ["menos", "TAMANHO -"], ["opa_mais", "OPAC +"], ["opa_menos", "OPAC -"], ["salvar", "SALVAR"], ["sair", "SAIR"]]
@@ -152,10 +168,6 @@ func _alpha(id: String) -> float:
 	return float(_entry(id)["a"])
 
 
-func _config_rect(size: Vector2) -> Rect2:
-	return Rect2(size.x * 0.86, size.y * 0.12, size.x * 0.12, size.y * 0.06)
-
-
 func _panel_rects(size: Vector2) -> Array:
 	var out := []
 	for i in EDIT_PANEL.size():
@@ -211,9 +223,6 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 	if edit_mode:
 		_press_edit(idx, pos, size)
 		return
-	if _config_rect(size).has_point(pos):
-		config_requested.emit()
-		return
 	if _joy_index == -1 and pos.distance_to(_center("joystick", size)) <= _radius("joystick", size) * 1.4:
 		_joy_index = idx
 		_set_joy(pos, size)
@@ -222,6 +231,9 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 		if not _button_visible(b[0]):
 			continue
 		if pos.distance_to(_center(b[0], size)) <= _radius(b[0], size):
+			if b[0] == "config":
+				config_requested.emit()
+				return
 			_pointer_button[idx] = b[0]
 			button_changed.emit(b[0], true)
 			return
@@ -315,26 +327,24 @@ func _draw() -> void:
 		var a := _alpha(id)
 		if not _button_visible(id):
 			continue
-		var pressed: bool = _pointer_button.values().has(id)
+		var selected := player != null and id.begins_with("arma") and int(id.substr(4)) - 1 == player.weapon_index
+		var pressed: bool = _pointer_button.values().has(id) or selected
 		# botão: retângulo arredondado azul-petróleo; apertado fica âmbar (o toque continua no círculo de raio r)
 		if id == "aim":
 			_draw_aim_button(c, r, a, pressed)
 			continue
-		draw_style_box(_button_style(pressed, a), Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)))
+		_draw_round(c, r, pressed, a)
 		var label := str(b[4])
 		if id == "fire" and player != null and player.knocked:
 			label = "AJUDA"       # sem aliados por perto, ninguém responde
-		draw_string(font, c + Vector2(-r, 6), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(0.92, 1, 0.98, 0.95 * a))
+		var fs := 15 if r >= 60.0 else 12
+		draw_string(font, c + Vector2(-r, fs * 0.4), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(0.92, 1, 0.98, 0.95 * a))
 	# marcação do que está selecionado no modo de edição
 	if edit_mode and _sel != "":
 		var sc := _center(_sel, size)
 		draw_arc(sc, _radius(_sel, size) + 6.0, 0.0, TAU, 48, Color(1, 0.9, 0.2), 3.0)
 	if edit_mode:
 		_draw_edit_panel(size, font)
-	elif _config_rect(size).size.x > 0.0:
-		var cr := _config_rect(size)
-		draw_rect(cr, Color(1, 1, 1, 0.14))
-		draw_string(font, cr.position + Vector2(0, cr.size.y * 0.65), "CONFIG", HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 15, Color.WHITE)
 	if player == null:
 		return
 	_draw_player_state(size, font)
@@ -377,13 +387,10 @@ func _draw_scope(center: Vector2, size: Vector2) -> void:
 	draw_circle(center, 2.5, Color(1, 0.15, 0.15) if player.locked else ic)
 
 
-func _button_style(pressed: bool, a: float) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1.0, 0.7, 0.2, 0.55 * a) if pressed else Color(0.1, 0.25, 0.27, 0.55 * a)
-	sb.border_color = Color(1.0, 0.85, 0.4, 0.9 * a) if pressed else Color(0.3, 0.9, 0.85, 0.6 * a)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(14)
-	return sb
+## Botão redondo: disco translúcido com borda clara; apertado (ou selecionado) fica âmbar.
+func _draw_round(c: Vector2, r: float, pressed: bool, a: float) -> void:
+	draw_circle(c, r, Color(1.0, 0.7, 0.2, 0.55 * a) if pressed else Color(0.1, 0.25, 0.27, 0.55 * a))
+	draw_arc(c, r - 1.5, 0.0, TAU, 48, Color(1.0, 0.85, 0.4, 0.9 * a) if pressed else Color(0.3, 0.9, 0.85, 0.6 * a), 3.0)
 
 
 func _draw_edit_panel(size: Vector2, font: Font) -> void:
@@ -409,33 +416,20 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 		draw_line(center + Vector2(5, 0), center + Vector2(14, 0), col, 2.0)
 		draw_line(center + Vector2(0, -14), center + Vector2(0, -5), col, 2.0)
 		draw_line(center + Vector2(0, 5), center + Vector2(0, 14), col, 2.0)
-	var bw := 360.0
-	var bx := size.x * 0.5 - bw * 0.5
-	draw_rect(Rect2(bx, size.y - 58, bw, 18), Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(bx, size.y - 58, bw * clampf(player.hp / Player.MAX_HP, 0.0, 1.0), 18), Color(0.25, 0.85, 0.3))
-	draw_rect(Rect2(bx, size.y - 80, bw, 12), Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(bx, size.y - 80, bw * clampf(player.ep / Player.MAX_HP, 0.0, 1.0), 12), Color(0.3, 0.7, 1.0))
-	draw_string(font, Vector2(bx, size.y - 62), "HP %d   EP %d" % [int(player.hp), int(player.ep)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	# caixas de armas (canto superior direito): a da mão em destaque
-	for i in player.weapons.size():
-		var wp := player.weapons[i] as WeaponConfig
-		var am: Array = player.ammo_of(i)
-		var t := "%d  %s   %d / %d" % [i + 1, wp.weapon_name.to_upper(), int(am[0]), int(am[1])]
-		if i == player.weapon_index and player.reloading:
-			t = "%d  %s   RECARREGANDO" % [i + 1, wp.weapon_name.to_upper()]
-		var wcol := Color(1, 0.9, 0.3) if i == player.weapon_index else Color(1, 1, 1, 0.6)
-		draw_string(font, Vector2(20, 40 + i * 24), t, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 18, wcol)
-	var sight_name: String = Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira"
-	var lines := ["Postura: %s" % ["em pé", "agachado", "deitado"][player.posture_state],
-		"Mira: %s" % sight_name, "Kit médico: %d   Inalador: %d" % [player.medkits, player.inhalers],
-		"Capacete: nível %d (%d)   Colete: nível %d (%d)" % [player.helmet, int(player.helmet_dur), player.vest, int(player.vest_dur)]]
-	for i in lines.size():
-		draw_string(font, Vector2(20, 40 + i * 22), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
-	# lista do esquadrão (abaixo das armas, à direita)
+	_draw_compass(size, font)
+	_draw_weapon_panel(size, font)
+	_draw_bars(size, font)
+	# status (uma linha, abaixo da bússola)
+	var status := "Postura: %s   Mira: %s   Kit: %d   Inalador: %d" % [
+		["em pé", "agachado", "deitado"][player.posture_state],
+		Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira",
+		player.medkits, player.inhalers]
+	draw_string(font, Vector2(size.x * 0.25, size.y * 0.125), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+	# lista do esquadrão (vazia quando não há colegas)
 	for i in squad.size():
 		var a := squad[i] as Ally
 		var sq := "Aliado %d: %s  %d / %d HP" % [i + 1, "vivo" if a.hp > 0.0 else "caído", int(a.hp), int(Ally.MAX_HP)]
-		draw_string(font, Vector2(20, 84 + i * 20), sq, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40, 15, Color(0.6, 1, 0.7))
+		draw_string(font, Vector2(size.x * 0.25, size.y * 0.15 + i * 20), sq, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.6, 1, 0.7))
 	if player.medkit_t > 0.0:
 		var f := clampf(player.medkit_t / Player.MEDKIT_TIME, 0.0, 1.0)
 		draw_rect(Rect2(center.x - 100, center.y + 60, 200 * f, 10), Color(0.4, 1, 0.5))
@@ -447,10 +441,68 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 		draw_string(font, pos, str(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, -1, 26, Color(c2.r, c2.g, c2.b, a))
 
 
+## Bússola no topo: rumo da câmera, marcas a cada 15 graus (N, L, S, O nos pontos cardeais).
+func _draw_compass(size: Vector2, font: Font) -> void:
+	var cx := size.x * 0.46
+	var cy := size.y * 0.045
+	var hw := size.x * 0.24
+	var heading := fposmod(-rad_to_deg(player.cam_rig.yaw), 360.0)
+	draw_rect(Rect2(cx - hw, cy - 22, hw * 2.0, 44), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(cx - hw, cy - 22, hw * 2.0, 44), Color(1, 0.7, 0.2, 0.9), false, 2.0)
+	for deg in range(0, 360, 15):
+		var diff := wrapf(float(deg) - heading, -180.0, 180.0)
+		if absf(diff) > 60.0:
+			continue
+		var x := cx + diff / 60.0 * hw
+		var lbl := str(deg)
+		match deg:
+			0: lbl = "N"
+			90: lbl = "L"
+			180: lbl = "S"
+			270: lbl = "O"
+		draw_string(font, Vector2(x - 25, cy + 6), lbl, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, Color(1, 0.92, 0.7))
+		draw_line(Vector2(x, cy - 22), Vector2(x, cy - 12), Color(1, 0.7, 0.2), 2.0)
+	draw_line(Vector2(cx, cy - 26), Vector2(cx - 7, cy - 36), Color(1, 0.85, 0.3), 3.0)
+	draw_line(Vector2(cx, cy - 26), Vector2(cx + 7, cy - 36), Color(1, 0.85, 0.3), 3.0)
+
+
+## Painel da arma na mão (canto superior direito): nome, pente/reserva e barra do pente.
+func _draw_weapon_panel(size: Vector2, font: Font) -> void:
+	var r := Rect2(size.x * 0.712, size.y * 0.042, size.x * 0.278, size.y * 0.17)
+	draw_rect(r, Color(0.08, 0.07, 0.06, 0.8))
+	draw_rect(r, Color(1, 0.7, 0.2, 0.9), false, 3.0)
+	var wp := player.weapon as WeaponConfig
+	var am: Array = player.ammo_of(player.weapon_index)
+	var nome := wp.weapon_name.to_upper()
+	if player.reloading:
+		nome += "  RECARREGANDO"
+	draw_string(font, r.position + Vector2(18, 34), nome, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 36, 18, Color(1, 0.9, 0.3))
+	draw_string(font, r.position + Vector2(18, r.size.y * 0.72), "%d/%d" % [int(am[0]), int(am[1])],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
+	var frac := clampf(float(am[0]) / float(maxi(1, wp.magazine)), 0.0, 1.0)
+	draw_rect(Rect2(r.position.x + 18, r.position.y + r.size.y - 22, (r.size.x - 36) * frac, 8), Color(1, 0.7, 0.2))
+
+
+## Barras de vida (HP) e energia (EP) embaixo, ao centro; capacete e colete em texto ao lado.
+func _draw_bars(size: Vector2, font: Font) -> void:
+	var bx := size.x * 0.46
+	var bw := size.x * 0.18
+	var hy := size.y * 0.885
+	var ey := size.y * 0.915
+	draw_string(font, Vector2(bx, hy - 6), "HP %d / %d" % [int(player.hp), int(Player.MAX_HP)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	draw_rect(Rect2(bx, hy, bw, 16), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(bx, hy, bw * clampf(player.hp / Player.MAX_HP, 0.0, 1.0), 16), Color(0.92, 0.92, 0.92))
+	draw_rect(Rect2(bx, ey, bw, 10), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(bx, ey, bw * clampf(player.ep / Player.MAX_HP, 0.0, 1.0), 10), Color(1, 0.8, 0.2))
+	draw_string(font, Vector2(bx + bw + 18, hy + 12), "Capacete nível %d (%d)   Colete nível %d (%d)" % [
+		player.helmet, int(player.helmet_dur), player.vest, int(player.vest_dur)],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.4))
+
+
 ## Minimapa (canto superior esquerdo): o jogador no centro, a frente da câmera para cima; alvos em até 40 m.
 func _draw_minimap(size: Vector2, font: Font) -> void:
-	var c := Vector2(size.x * 0.075, size.y * 0.27)
-	var r := size.y * 0.11
+	var c := Vector2(size.x * 0.10, size.y * 0.19)
+	var r := size.y * 0.15
 	draw_circle(c, r, Color(0, 0, 0, 0.45))
 	draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
 	var yaw: float = player.cam_rig.yaw

@@ -17,6 +17,8 @@ var anim_player: AnimationPlayer
 var tree: AnimationTree
 var _playback: AnimationNodeStateMachinePlayback
 var _state := ""
+var _gun: BoneAttachment3D
+var _gun_holder: Node3D
 
 
 func _ready() -> void:
@@ -120,3 +122,40 @@ func _find(n: Node, cls: String) -> Node:
 		if r != null:
 			return r
 	return null
+
+
+## Arma na mão direita: caixas presas ao osso da mão. long_gun = fuzil (longo), senão pistola (curta).
+func set_weapon(long_gun: bool) -> void:
+	var skel := _find(model, "Skeleton3D") as Skeleton3D
+	if skel == null:
+		return
+	if _gun == null:
+		_gun = BoneAttachment3D.new()
+		_gun.bone_name = "hand_r"
+		skel.add_child(_gun)
+	for c in _gun.get_children():
+		c.queue_free()
+	_gun_holder = Node3D.new()
+	# o cano aponta para a frente do personagem: a direção "frente" (+Z do esqueleto) vista pelo osso da mão
+	var bone_basis := skel.get_bone_global_rest(skel.find_bone("hand_r")).basis
+	var forward_in_bone := (bone_basis.inverse() * Vector3(0, 0, 1)).normalized()
+	_gun_holder.quaternion = Quaternion(Vector3.BACK, forward_in_bone)
+	_gun.add_child(_gun_holder)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.15, 0.15, 0.17)
+	var length := 0.62 if long_gun else 0.30
+	_gun_part(Vector3(0.05, 0.08, length), Vector3(0.0, 0.0, length * 0.5), metal)   # corpo
+	_gun_part(Vector3(0.035, 0.09, 0.035), Vector3(0.0, -0.08, -0.02), metal)       # empunhadura
+	if long_gun:
+		_gun_part(Vector3(0.03, 0.03, 0.22), Vector3(0.0, 0.02, length + 0.08), metal)  # cano
+		_gun_part(Vector3(0.04, 0.08, 0.20), Vector3(0.0, 0.0, -0.12), metal)            # coronha
+
+
+func _gun_part(size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	_gun_holder.add_child(mi)

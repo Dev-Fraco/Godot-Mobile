@@ -88,6 +88,7 @@ func _ready() -> void:
 	add_child(_mesh)
 	_anim = AnimCharacter.new()
 	add_child(_anim)
+	_anim.set_weapon(weapon.weapon_name.contains("Rifle"))
 	set_posture(0)
 	cam_rig = CameraRig.new()
 	add_child(cam_rig)
@@ -366,6 +367,7 @@ func swap_weapon() -> void:
 	_ammo[weapon_index] = [mag, reserve]
 	weapon_index = (weapon_index + 1) % weapons.size()
 	weapon = weapons[weapon_index] as WeaponConfig
+	_anim.set_weapon(weapon.weapon_name.contains("Rifle"))
 	mag = _ammo[weapon_index][0]
 	reserve = _ammo[weapon_index][1]
 	reloading = false

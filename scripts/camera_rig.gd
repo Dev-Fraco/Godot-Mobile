@@ -43,12 +43,17 @@ func setup(t: Node3D) -> void:
 
 
 func look(rel: Vector2, deg_per_px: float) -> void:
+	look_xy(rel, deg_per_px, deg_per_px)
+
+
+## Arrasto com sensibilidade separada por eixo (graus por pixel em X e em Y).
+func look_xy(rel: Vector2, dx_deg: float, dy_deg: float) -> void:
 	if freelook:
-		look_offset -= deg_to_rad(rel.x * deg_per_px)
+		look_offset -= deg_to_rad(rel.x * dx_deg)
 	else:
-		yaw -= deg_to_rad(rel.x * deg_per_px)
+		yaw -= deg_to_rad(rel.x * dx_deg)
 	# arrastar para cima olha para cima (pitch diminui); para baixo, olha para baixo
-	pitch = clampf(pitch + deg_to_rad(rel.y * deg_per_px), PITCH_MIN, PITCH_MAX)
+	pitch = clampf(pitch + deg_to_rad(rel.y * dy_deg), PITCH_MIN, PITCH_MAX)
 
 
 func set_freelook(on: bool) -> void:

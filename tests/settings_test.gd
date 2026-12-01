@@ -24,7 +24,7 @@ func _run() -> void:
 	root.add_child(scene)
 	await process_frame
 	var sliders := _find_sliders(scene)
-	_check("menu tem 6 barras de sensibilidade", sliders.size() == 6, "n=%d" % sliders.size())
+	_check("menu tem 8 barras de sensibilidade (inclui Sens X e Sens Y)", sliders.size() == 8, "n=%d" % sliders.size())
 	var found := false
 	for s in sliders:
 		if absf(float((s as HSlider).value) - 123.0) < 0.01:

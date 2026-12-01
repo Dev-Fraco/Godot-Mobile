@@ -245,7 +245,10 @@ func on_fire_drag(rel: Vector2, dt: float) -> void:
 	var fy := rel.y
 	if locked and rel.y < 0.0 and up_speed < BREAK_PX_S:
 		fy = rel.y * FRICTION
-	cam_rig.look(Vector2(rel.x, fy), _settings().deg_per_px(current_sens_key()))
+	var st := _settings()
+	var key := current_sens_key()
+	# Sens X: horizontal; Sens Y: vertical (subir a mira). Escaladas pela sensibilidade da mira em uso.
+	cam_rig.look_xy(Vector2(rel.x, fy), st.deg_per_px_fire("sens_x", key), st.deg_per_px_fire("sens_y", key))
 
 
 func _settings() -> Node:

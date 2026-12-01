@@ -12,6 +12,8 @@ const DEFAULTS := {
 	"scope_2x": 155,
 	"scope_4x": 145,
 	"scope_8x": 95,
+	"sens_x": 180,
+	"sens_y": 170,
 	"freelook": 130,
 }
 
@@ -31,6 +33,13 @@ func _ready() -> void:
 
 func deg_per_px(key: String) -> float:
 	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0
+
+
+## Graus por pixel do arrasto de tiro num eixo ("sens_x" ou "sens_y"), escalado pela sensibilidade da mira em uso (key).
+## Com sens_x igual a "general" e key "general", dá o mesmo valor que deg_per_px("general").
+func deg_per_px_fire(axis: String, key: String) -> float:
+	var ref := maxf(float(sens.get("general", 180)), 1.0)
+	return BASE_DEG_PER_PX * float(sens.get(axis, 100)) / 100.0 * float(sens.get(key, 100)) / ref
 
 
 func save_file() -> void:

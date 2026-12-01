@@ -12,11 +12,13 @@ signal joystick_tocado                 # o dedo encostou no analógico (cancela 
 
 const LAYOUT_FILE := "user://hud_layout_v2.cfg"
 const ART_DIR := "res://assets/hud/"   # arte dos botões (um PNG por id; sem PNG, desenha o disco com rótulo)
-const MIRA_2X_PNG := "res://assets/hud/mira_2x.png"   # foto da mira 2x: lente transparente, o resto opaco
-const MIRA_2X_TAM := Vector2(1536, 1024)              # tamanho da foto, em pixels
-const MIRA_2X_CENTRO := Vector2(768.0, 456.4)         # centro da lente na foto (ponto vermelho = onde a bala vai)
-const MIRA_2X_RAIO := 317.4                           # raio médio da lente, na foto (pixels)
-var _mira_2x: Texture2D = null
+## Fotos das miras com zoom, pela ampliação (índice em Player.SIGHT_NAMES): arquivo, tamanho da foto em pixels,
+## centro da lente na foto (retículo = onde a bala vai) e raio médio da lente, em pixels da foto.
+const MIRAS := {
+	2: {"png": "res://assets/hud/mira_2x.png", "tam": Vector2(1536, 1024), "centro": Vector2(768.0, 456.4), "raio": 317.4},   # 2x
+	3: {"png": "res://assets/hud/mira_4x.png", "tam": Vector2(1312, 1199), "centro": Vector2(656.0, 572.0), "raio": 360.2},   # 4x
+}
+var _texturas_mira := {}
 # id, x, y (frações da largura/altura), raio (fração da altura), rótulo
 # Layout de referência: ícones superiores, armas à direita, coluna da esquerda, mirar/pular/agachar/deitar à direita, atirar embaixo.
 # Os rótulos são textos próprios; os ícones da imagem não são usados.
@@ -347,9 +349,10 @@ func _draw() -> void:
 	var size := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	var white := Color(1, 1, 1, 0.55)
-	# mira 2x: a foto vai primeiro, por baixo do analógico e dos botões
-	if mira_2x_ativa():
-		_draw_mira_2x(size)
+	# mira com foto (2x e 4x): a foto vai primeiro, por baixo do analógico e dos botões
+	var foto := mira_com_foto()
+	if foto >= 0:
+		_draw_foto_mira(size, foto)
 	# analógico
 	var jc := _center("joystick", size)
 	var jr := _radius("joystick", size)
@@ -440,31 +443,34 @@ func _draw_scope(center: Vector2, size: Vector2) -> void:
 	draw_circle(center, 2.5, Color(1, 0.15, 0.15) if player.locked else ic)
 
 
-## Mira 2x ligada: mirando (primeira pessoa) com a ampliação 2x escolhida.
-func mira_2x_ativa() -> bool:
-	return player != null and player.cam_rig != null and player.cam_rig.first_person and player.sight_index == Player.SIGHT_2X
+## Índice da ampliação com foto (2x ou 4x) quando mirando nela; -1 quando não há foto.
+func mira_com_foto() -> int:
+	if player == null or player.cam_rig == null or not player.cam_rig.first_person:
+		return -1
+	return player.sight_index if MIRAS.has(player.sight_index) else -1
 
 
-## Retângulo da foto da mira 2x na tela. A altura da foto vai de uma ponta à outra da tela: a base da mira
-## encaixa na borda de baixo, e o ponto vermelho cai no centro da tela, onde a bala vai.
-static func mira_2x_layout(tela: Vector2) -> Rect2:
-	var s := tela.y / (2.0 * (MIRA_2X_TAM.y - MIRA_2X_CENTRO.y))
-	return Rect2(tela * 0.5 - MIRA_2X_CENTRO * s, MIRA_2X_TAM * s)
+## Retângulo da foto de uma mira na tela. A altura da foto vai de uma ponta à outra da tela: a base da mira
+## encaixa na borda de baixo, e o centro da lente (retículo) cai no centro da tela, onde a bala vai.
+static func mira_layout(tela: Vector2, tam: Vector2, centro: Vector2) -> Rect2:
+	var s := tela.y / (2.0 * (tam.y - centro.y))
+	return Rect2(tela * 0.5 - centro * s, tam * s)
 
 
-## Raio da lente na tela (pixels), com o mesmo layout de mira_2x_layout.
-static func mira_2x_raio_tela(tela: Vector2) -> float:
-	return MIRA_2X_RAIO * tela.y / (2.0 * (MIRA_2X_TAM.y - MIRA_2X_CENTRO.y))
+## Raio da lente na tela (pixels), com o mesmo layout de mira_layout.
+static func mira_raio_tela(tela: Vector2, tam: Vector2, centro: Vector2, raio: float) -> float:
+	return raio * tela.y / (2.0 * (tam.y - centro.y))
 
 
-## Mira 2x: a foto cobre a tela. Dentro da lente aparece o jogo, ampliado; fora dela tudo é preto,
+## Mira com foto: a foto cobre a tela. Dentro da lente aparece o jogo, ampliado; fora dela tudo é preto,
 ## então nada do cenário aparece embaixo da mira. Os botões continuam por cima (são desenhados depois).
-func _draw_mira_2x(size: Vector2) -> void:
-	var tex := _mira_tex()
+func _draw_foto_mira(size: Vector2, ampliacao: int) -> void:
+	var m: Dictionary = MIRAS[ampliacao]
+	var tex := _textura_mira(ampliacao)
 	if tex == null:
 		_draw_scope(size * 0.5, size)      # sem a foto, desenha a mira antiga
 		return
-	var r := mira_2x_layout(size)
+	var r := mira_layout(size, m["tam"], m["centro"])
 	# faixas pretas à esquerda, à direita e acima da foto (a borda de baixo da foto já é a borda da tela)
 	if r.position.x > 0.0:
 		draw_rect(Rect2(0.0, 0.0, r.position.x, size.y), Color.BLACK)
@@ -475,10 +481,12 @@ func _draw_mira_2x(size: Vector2) -> void:
 	draw_texture_rect(tex, r, false)
 
 
-func _mira_tex() -> Texture2D:
-	if _mira_2x == null and ResourceLoader.exists(MIRA_2X_PNG):
-		_mira_2x = load(MIRA_2X_PNG) as Texture2D
-	return _mira_2x
+## Textura da foto de cada ampliação (carregada uma vez); null se o arquivo não existe.
+func _textura_mira(ampliacao: int) -> Texture2D:
+	if not _texturas_mira.has(ampliacao):
+		var p: String = MIRAS[ampliacao]["png"]
+		_texturas_mira[ampliacao] = load(p) as Texture2D if ResourceLoader.exists(p) else null
+	return _texturas_mira[ampliacao]
 
 
 ## Arte do botão (PNG em assets/hud), ou null se não existe.
@@ -517,8 +525,8 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	if player.knocked:
 		draw_string(font, Vector2(0, center.y - 80), "NOCAUTEADO  %d s" % int(ceil(player.knock_time_left())),
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(1, 0.4, 0.3))
-	if player.cam_rig.first_person and not mira_2x_ativa():
-		_draw_scope(center, size)            # na 2x, a foto (desenhada antes) faz o papel da mira
+	if player.cam_rig.first_person and mira_com_foto() < 0:
+		_draw_scope(center, size)            # com foto (2x e 4x), a foto desenhada antes faz o papel da mira
 	else:
 		var col := Color(1, 0.15, 0.15) if player.locked else Color(1, 1, 1, 0.9)
 		draw_line(center + Vector2(-14, 0), center + Vector2(-5, 0), col, 2.0)

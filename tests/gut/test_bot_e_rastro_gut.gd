@@ -10,12 +10,15 @@ func test_bot_nao_tem_logica_de_tiro() -> void:
 	assert_true(d.is_in_group("targets"))
 
 
-func test_bot_perde_vida_ao_receber_tiro() -> void:
+func test_bot_registra_tiro_e_nunca_morre() -> void:
 	var d := Dummy.new()
 	add_child_autofree(d)
-	var hp0 := d.hp
 	d.take_damage(25.0)
-	assert_lt(d.hp, hp0)
+	assert_eq(d.hits_taken, 1, "conta o tiro")
+	for i in 10:
+		d.take_damage(60.0)
+	assert_gt(d.hp, 0.0, "continua com vida")
+	assert_true(d.visible, "continua visível")
 
 
 func test_rastro_sem_comprimento_nao_cria_nada() -> void:

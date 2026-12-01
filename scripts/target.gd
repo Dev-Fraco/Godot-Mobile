@@ -14,6 +14,7 @@ var hp := MAX_HP
 var _hitboxes: Array = []     # StaticBody3D de cada região, com a camada que volta ao reviver
 var _mat: StandardMaterial3D
 var _tween: Tween
+var hits_taken := 0          # quantos tiros acertaram este alvo (conta mesmo quando a vida é reposta)
 
 
 func _ready() -> void:
@@ -43,6 +44,7 @@ func torso_position() -> Vector3:
 func take_damage(dmg: float) -> void:
 	if hp <= 0.0:
 		return
+	hits_taken += 1
 	hp -= dmg
 	_flash()
 	if hp <= 0.0:

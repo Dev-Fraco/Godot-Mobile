@@ -17,6 +17,7 @@ const SPAWN := Vector3(0.0, 0.0, 12.0)
 const INHALE_HEAL := 20.0
 const MEDKIT_HEAL := 75.0
 const RELOAD_S := 2.0
+const INFINITE_AMMO := true         # munição infinita: o tiro não gasta o pente nem a reserva
 const ASSIST_CONE := 0.0436332   # 2,5 graus: cone do travamento magnético
 const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
 const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito e sobe até a cabeça
@@ -54,8 +55,10 @@ var reloading := false
 var reload_left := 0.0
 var fire_cd := 0.0
 var move_vec := Vector2.ZERO
+var shots_fired := 0          # tiros disparados (conta mesmo com munição infinita)
 var sprint_held := false
 var sprint_toggle := false   # CORRER liga/desliga
+const MURALHA_LIMITE := 5    # muralhas ativas ao mesmo tempo; a próxima tira a mais antiga
 const LONG_PRESS_S := 0.4    # com a mira ligada: toque curto desliga; toque longo troca a ampliação
 var _aim_holding := false    # botão MIRAR pressionado com a mira já ligada
 var _aim_hold_t := 0.0
@@ -194,6 +197,10 @@ func on_button(id: String, down: bool) -> void:
 				fire_held = down
 		"sprint":
 			if down:
+				if posture_state == 2:
+					# deitado: já fica de pé e corre, sem animação de levantar
+					set_posture(0)
+					_anim.stand_now()
 				sprint_toggle = not sprint_toggle
 			sprint_held = sprint_toggle
 		"jump":
@@ -301,7 +308,7 @@ func _update_visual(delta: float, sprinting: bool) -> void:
 	_aim_t = _aim_t + delta if aim_on else 0.0
 	cam_rig.first_person = aim_on and _aim_t >= 0.1
 	_anim.visible = not cam_rig.first_person
-	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, posture_state == 2)
+	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, knocked, posture_state == 2)
 
 
 func _aim_assist(delta: float) -> void:
@@ -342,9 +349,11 @@ func _try_fire() -> void:
 		start_reload()
 		return
 	fire_cd = weapon.fire_interval
-	mag -= 1
-	if mag == 0 and reserve > 0:
-		start_reload()          # recarga automática ao esvaziar o pente
+	shots_fired += 1
+	if not INFINITE_AMMO:
+		mag -= 1
+		if mag == 0 and reserve > 0:
+			start_reload()          # recarga automática ao esvaziar o pente
 	stats_changed.emit()
 	var cam := cam_rig.camera
 	var from := cam.global_position
@@ -490,7 +499,8 @@ func _muralha_aim() -> Transform3D:
 	var cam := cam_rig.camera
 	var from := cam.global_position
 	var dir := -cam.global_transform.basis.z
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * Muralha.MAX_DIST, 1 | Muralha.LAYER)
+	# a mira atinge o chão e o ambiente, não outras muralhas: assim dá para colocar perto de uma já colocada
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * Muralha.MAX_DIST, 1)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var flat := 0.0
@@ -515,13 +525,12 @@ func _update_muralha_preview() -> void:
 
 ## Cabe se nenhum bloco da muralha bate em obstáculo, em outra muralha ou no próprio jogador.
 func _muralha_can_place(xf: Transform3D) -> bool:
-	if muralhas.size() >= 3:
-		return false
 	var space := get_world_3d().direct_space_state
 	for p in muralha_ghost.collision_pieces(xf):
 		var sq := PhysicsShapeQueryParameters3D.new()
 		sq.shape = p["shape"]
-		sq.transform = p["xf"]
+		# a base encosta no chão: sobe 5 cm para o contato com o chão não contar como obstáculo
+		sq.transform = Transform3D(p["xf"].basis, p["xf"].origin + Vector3(0.0, 0.05, 0.0))
 		sq.collision_mask = 1 | 2 | Muralha.LAYER
 		sq.exclude = [get_rid()]
 		if not space.intersect_shape(sq, 1).is_empty():
@@ -537,8 +546,8 @@ func _confirm_muralha() -> void:
 	m.global_transform = _muralha_xf
 	get_parent().add_child(m)
 	muralhas.append(m)
-	if muralhas.size() > 3:
-		var old = muralhas.pop_front()
+	if muralhas.size() > MURALHA_LIMITE:
+		var old = muralhas.pop_front()      # a sexta some: sai a primeira que foi colocada
 		old.queue_free()
 	muralha_ghost.queue_free()
 	muralha_ghost = null

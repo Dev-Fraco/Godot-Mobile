@@ -53,7 +53,10 @@ func _run() -> void:
 
 	var hp0 := dummy.hp
 	dummy.take_damage(25.0)
-	_check("bot perde vida ao receber tiro", dummy.hp < hp0, "hp %.0f -> %.0f" % [hp0, dummy.hp])
+	_check("bot registra o tiro", dummy.hits_taken == 1, "acertos=%d" % dummy.hits_taken)
+	for i in 20:
+		dummy.take_damage(40.0)
+	_check("bot nunca morre (continua visível e com vida)", dummy.visible and dummy.hp > 0.0, "hp=%.0f visível=%s" % [dummy.hp, str(dummy.visible)])
 
 	# rastro: sai da ponta do cano, na direção da frente do jogador
 	var anim: AnimCharacter = player._anim

@@ -47,13 +47,13 @@ func _run() -> void:
 	_check("alvo à frente encontrado", target != null)
 	if target != null:
 		var hp0 := target.hp
-		var mag0 := player.mag
+		var tiros0 := player.shots_fired
 		player.on_button("fire", true)
 		for i in 90:
 			await process_frame
 		player.on_button("fire", false)
-		_check("tiro atinge o alvo", target.hp < hp0, "hp %.0f -> %.0f" % [hp0, target.hp])
-		_check("munição gasta ao atirar", player.mag < mag0, "pente %d -> %d" % [mag0, player.mag])
+		_check("tiro atinge o alvo", target.hits_taken > 0, "acertos=%d" % target.hits_taken)
+		_check("munição infinita: atirou e o pente não gasta", player.shots_fired > tiros0 and player.mag == 30, "tiros=%d pente=%d" % [player.shots_fired - tiros0, player.mag])
 
 	# 3) parede de gel: colocada à frente, com limite de 3 ativas
 	for i in 4:
@@ -89,12 +89,12 @@ func _run() -> void:
 	player.set_posture(1)
 	player.on_button("aim", true)
 	player.set_posture(0)
-	var mag_before := player.mag
+	var tiros_before := player.shots_fired
 	player.on_button("fire", true)
 	for i in 40:       # espera o tempo de sacar a arma depois da última troca
 		await process_frame
 	player.on_button("fire", false)
-	_check("sit-up: levantar e atirar com a mira aberta", player.mag < mag_before, "pente %d -> %d" % [mag_before, player.mag])
+	_check("sit-up: levantar e atirar com a mira aberta", player.shots_fired > tiros_before, "tiros=%d" % (player.shots_fired - tiros_before))
 	player.on_button("aim", true)     # fecha a mira (toque curto com a mira ligada)
 	player.on_button("aim", false)
 
@@ -105,14 +105,14 @@ func _run() -> void:
 	player.on_button("jump", true)
 	var airborne := false
 	var fired := false
-	var mag_start := player.mag
+	var tiros_start := player.shots_fired
 	for i in 20:
 		await process_frame
 		if not player.is_on_floor():
 			airborne = true
-	fired = player.mag < mag_start
+	fired = player.shots_fired > tiros_start
 	player.on_button("fire", false)
-	_check("pulo + arraste: pula e continua atirando", airborne and fired, "no ar=%s tiros=%d" % [str(airborne), mag_start - player.mag])
+	_check("pulo + arraste: pula e continua atirando", airborne and fired, "no ar=%s tiros=%d" % [str(airborne), player.shots_fired - tiros_start])
 
 	# 8) nocaute: sem vida, cai, fica parado e reaparece com a vida cheia depois do tempo
 	player.hp = 200.0

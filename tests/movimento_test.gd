@@ -86,6 +86,30 @@ func _run() -> void:
 	_p.on_button("aim", false)                  # toque curto desliga a mira
 	_check("toque curto desliga a mira", _p.aim_on == false)
 
+	# 7) deitado: CORRER levanta na hora e já corre (sem animação de levantar)
+	_p.sprint_held = false
+	_p.sprint_toggle = false
+	_p.aim_on = false
+	_p.set_posture(2)
+	_p.move_vec = Vector2.ZERO
+	await _velocidade(10)
+	_p.on_button("sprint", true)
+	_check("deitado + CORRER: fica de pé na hora", _p.posture_state == 0 and _p._anim._state == "stand", "postura=%d estado=%s" % [_p.posture_state, _p._anim._state])
+	v = await _velocidade(90)
+	_check("deitado + CORRER: já corre", absf(v - correr) < 0.3, "v=%.2f" % v)
+	_p.on_button("sprint", false)
+	_p.on_button("sprint", true)
+	_p.on_button("sprint", false)
+
+	# 8) munição infinita: atirar não gasta o pente
+	_p.mag = 30
+	var tiros := _p.shots_fired
+	_p.on_button("fire", true)
+	for i in 60:
+		await physics_frame
+	_p.on_button("fire", false)
+	_check("munição infinita: atira e o pente fica cheio", _p.shots_fired > tiros and _p.mag == 30, "tiros=%d pente=%d" % [_p.shots_fired - tiros, _p.mag])
+
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")
 	quit(1 if _failed > 0 else 0)

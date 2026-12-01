@@ -20,7 +20,7 @@ const LEAF_DELAY := 0.15    # a direita espera um pouco depois da esquerda
 const RISE_TIME := 0.45
 const INTERACT_RANGE := 4.5
 const MIN_DIST := 2.2       # as pontas têm 1,6 m: mais perto que isso batem no próprio jogador
-const MAX_DIST := 8.0
+const MAX_DIST := 30.0      # alcance para colocar: mira em qualquer canto (até 30 m)
 const LAYER := 16           # mesma camada do gel: tiro, câmera e movimento já a consideram
 
 var ghost := false

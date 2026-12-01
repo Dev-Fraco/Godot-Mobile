@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## kit médico, EP, recarga automática e parede de gel.
 
 signal stats_changed
-signal damage_popup(screen_pos: Vector2, text: String, color: Color)
+signal damage_popup(screen_pos: Vector2, text: String, is_head: bool)
 
 const MAX_HP := 200.0
 const RANGE := 150.0
@@ -340,8 +340,7 @@ func _try_fire() -> void:
 			mult = weapon.limb_multiplier
 		var dmg := weapon.damage * mult
 		tgt.take_damage(dmg)
-		var colr := Color(1.0, 0.1, 0.1) if region == "head" else Color(1.0, 0.9, 0.2)
-		damage_popup.emit(cam.unproject_position(hit.position), str(int(round(dmg))), colr)
+		damage_popup.emit(cam.unproject_position(hit.position), str(int(round(dmg))), region == "head")
 
 
 ## Dano recebido. Capacete reduz o dano na cabeça e colete reduz o dano no corpo, até a durabilidade acabar.

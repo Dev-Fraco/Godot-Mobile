@@ -94,8 +94,8 @@ func set_edit(on: bool) -> void:
 	queue_redraw()
 
 
-func add_popup(screen_pos: Vector2, text: String, color: Color) -> void:
-	_popups.append({"pos": screen_pos, "text": text, "color": color, "t": 0.0})
+func add_popup(screen_pos: Vector2, text: String, is_head: bool) -> void:
+	_popups.append({"pos": screen_pos, "text": text, "head": is_head, "t": 0.0})
 
 
 func _process(delta: float) -> void:
@@ -468,8 +468,7 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	for p in _popups:
 		var pos: Vector2 = p["pos"] + Vector2(0, -float(p["t"]) * 60.0)
 		var a := clampf(1.0 - float(p["t"]) / 0.9, 0.0, 1.0)
-		var c2: Color = p["color"]
-		draw_string(font, pos, str(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, -1, 26, Color(c2.r, c2.g, c2.b, a))
+		_draw_number(str(p["text"]), pos, bool(p["head"]), a, size)
 
 
 ## Bússola no topo: rumo da câmera, marcas a cada 15 graus (N, L, S, O nos pontos cardeais).
@@ -545,6 +544,23 @@ func _draw_bars(size: Vector2, font: Font) -> void:
 	draw_string(font, Vector2(bx + bw + 18, hy + 12), "Capacete nível %d (%d)   Colete nível %d (%d)" % [
 		player.helmet, int(player.helmet_dur), player.vest, int(player.vest_dur)],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.4))
+
+
+## Número de dano com a arte: cada dígito é um PNG (assets/hud/dano). Amarelo no corpo, vermelho na cabeça.
+func _draw_number(text: String, c: Vector2, head: bool, a: float, size: Vector2) -> void:
+	var hd := size.y * 0.05
+	var wd := hd * 220.0 / 300.0
+	var gap := wd * 0.9
+	var x0 := c.x - text.length() * gap * 0.5
+	var prefix := "dano/vermelho_cabeca_" if head else "dano/amarelo_corpo_"
+	for i in text.length():
+		var ch := text.substr(i, 1)
+		if not ch.is_valid_int():
+			continue
+		var tex := _art_tex(prefix + ch)
+		if tex == null:
+			continue
+		draw_texture_rect(tex, Rect2(Vector2(x0 + i * gap, c.y - hd * 0.5), Vector2(wd, hd)), false, Color(1, 1, 1, a))
 
 
 ## Minimapa (canto superior esquerdo): o jogador no centro, a frente da câmera para cima; alvos em até 40 m.

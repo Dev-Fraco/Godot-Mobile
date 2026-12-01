@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1")
-weapon_name = "Espingarda de bomba"
+weapon_name = "Pump Shotgun"
 damage = 55.0
 fire_interval = 0.85
 magazine = 6

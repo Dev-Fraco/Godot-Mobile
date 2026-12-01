@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1")
-weapon_name = "Sniper de material"
+weapon_name = "Sniper M-82"
 damage = 125.0
 fire_interval = 1.5
 magazine = 5

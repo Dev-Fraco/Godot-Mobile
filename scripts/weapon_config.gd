@@ -2,7 +2,7 @@ class_name WeaponConfig
 extends Resource
 ## Atributos de uma arma. Ajustáveis no Inspetor (salve como .tres em resources/armas/).
 
-@export var weapon_name := "Rifle de assalto"
+@export var weapon_name := "AR-15"
 @export var damage := 25.0
 @export var fire_interval := 0.1
 @export var magazine := 30

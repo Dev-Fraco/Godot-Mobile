@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1")
-weapon_name = "Pistola completa"
+weapon_name = "Desert Eagle"
 damage = 22.0
 fire_interval = 0.2
 magazine = 15

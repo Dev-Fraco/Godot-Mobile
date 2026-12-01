@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1")
-weapon_name = "Rifle de assalto"
+weapon_name = "AR-15"
 damage = 25.0
 fire_interval = 0.1
 magazine = 30

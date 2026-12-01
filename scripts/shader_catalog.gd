@@ -9,8 +9,8 @@ const ARMAS_IDS := [
 	"Rifle_Assault_West", "Rifle_Battle_West", "Shotgun_Auto_West", "Sniper_Rifle_West", "Sniper_Material_West",
 ]
 const ARMAS_NOMES := [
-	"Pistola compacta", "Pistola completa", "Espingarda de bomba", "SMG compacta", "SMG completa",
-	"Rifle de assalto", "Rifle de batalha", "Espingarda automática", "Sniper", "Sniper de material",
+	"Magnum", "Desert Eagle", "Pump Shotgun", "UZI", "UMP",
+	"AR-15", "Scar", "Assault Shotgun", "G3-Sniper", "Sniper M-82",
 ]
 
 # Efeitos: id, secao, tipo (bool | float | color | int), padrão, mínimo, máximo, nome, descrição.

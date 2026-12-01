@@ -78,7 +78,7 @@ func _run() -> void:
 	# 6) troca rápida: cada arma tem o próprio pente; a pistola começa com 12 balas
 	var rifle_mag := player.mag
 	player.swap_weapon()
-	_check("troca para a pistola", player.weapon.weapon_name == "Pistola compacta", player.weapon.weapon_name)
+	_check("troca para a pistola", player.weapon.weapon_name == "Magnum", player.weapon.weapon_name)
 	_check("pistola com pente próprio (12)", player.mag == 12, "pente=%d" % player.mag)
 	player.swap_weapon()
 	_check("troca de volta ao rifle, com o pente guardado", player.mag == rifle_mag, "pente=%d" % player.mag)

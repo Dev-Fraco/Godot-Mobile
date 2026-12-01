@@ -74,13 +74,13 @@ func _run() -> void:
 	_check("encostado na estante: ela é a próxima", jogador.estante_proxima() == estante)
 
 	# equipar: rifle vai para o slot 1 (índice 0), pistola para o slot 2 (índice 1)
-	var batalha := armas[6] as WeaponConfig      # Rifle de batalha
-	var completa := armas[1] as WeaponConfig     # Pistola completa
+	var batalha := armas[6] as WeaponConfig      # Scar
+	var completa := armas[1] as WeaponConfig     # Desert Eagle
 	jogador.equipar(batalha)
-	_check("rifle equipado na mão e no slot 1", jogador.weapon.weapon_name == "Rifle de batalha" and jogador.weapons[0].weapon_name == "Rifle de batalha")
+	_check("rifle equipado na mão e no slot 1", jogador.weapon.weapon_name == "Scar" and jogador.weapons[0].weapon_name == "Scar")
 	_check("rifle entra com pente e reserva cheios", jogador.mag == 20 and jogador.reserve == 100, "%d/%d" % [jogador.mag, jogador.reserve])
 	jogador.equipar(completa)
-	_check("pistola equipada na mão e no slot 2", jogador.weapon_index == 1 and jogador.weapons[1].weapon_name == "Pistola completa")
+	_check("pistola equipada na mão e no slot 2", jogador.weapon_index == 1 and jogador.weapons[1].weapon_name == "Desert Eagle")
 	_check("munição do rifle guardada ao trocar", jogador.ammo_of(0) == [20, 100], str(jogador.ammo_of(0)))
 
 	# mira no peito do bot, 6 m à frente: a câmera (no ombro) precisa ficar alinhada com o bot
@@ -127,11 +127,11 @@ func _run() -> void:
 	painel.arma_escolhida.connect(func(a: WeaponConfig) -> void: escolhida[0] = a)
 	var fechado := [false]
 	painel.fechado.connect(func() -> void: fechado[0] = true)
-	painel._mostrar(armas[8] as WeaponConfig)      # Sniper
+	painel._mostrar(armas[8] as WeaponConfig)      # G3-Sniper
 	painel._escolher()
-	_check("EQUIPAR devolve a arma escolhida e fecha", escolhida[0] != null and (escolhida[0] as WeaponConfig).weapon_name == "Sniper" and fechado[0])
+	_check("EQUIPAR devolve a arma escolhida e fecha", escolhida[0] != null and (escolhida[0] as WeaponConfig).weapon_name == "G3-Sniper" and fechado[0])
 	jogador.equipar(escolhida[0] as WeaponConfig)
-	_check("arma escolhida no arsenal vai para a mão", jogador.weapon.weapon_name == "Sniper" and jogador.weapons[0].weapon_name == "Sniper")
+	_check("arma escolhida no arsenal vai para a mão", jogador.weapon.weapon_name == "G3-Sniper" and jogador.weapons[0].weapon_name == "G3-Sniper")
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

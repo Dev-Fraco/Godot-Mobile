@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1")
-weapon_name = "SMG compacta"
+weapon_name = "UZI"
 damage = 14.0
 fire_interval = 0.06
 magazine = 30

@@ -6,7 +6,7 @@
 
 [resource]
 script = ExtResource("1")
-weapon_name = "Pistola compacta"
+weapon_name = "Magnum"
 damage = 18.0
 fire_interval = 0.25
 magazine = 12

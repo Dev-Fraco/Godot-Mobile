@@ -116,3 +116,4 @@ func _fire(eye: Vector3) -> void:
 
 func take_damage(dmg: float) -> void:
 	hp = maxf(0.0, hp - dmg)
+	ShaderFX.hit_flash(_human)     # só o visual

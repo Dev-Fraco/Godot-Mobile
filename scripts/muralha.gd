@@ -26,7 +26,6 @@ const RAMPA_INCLINACAO := 80.0   # graus: a face da rampa ao lado da janela
 const RAMPA_ALTURA := 1.2
 const RAMPA_LARGURA := 0.4       # ao longo da parede, colada na lateral da janela
 const HP_MAX := 700.0       # vida de cada muralha: cada tiro tira o dano da arma; em zero, ela quebra
-const TEXTURA_PEDRA := preload("res://assets/textures/pedra_medieval.png")
 
 signal destruida(muralha: Muralha)
 
@@ -35,9 +34,9 @@ var _visuals: Node3D
 var _leaves: Array = []     # Node3D (pivôs das portinholas), na ordem esquerda, direita
 var _leaf_tweens: Array = [null, null]
 var _pieces: Array = []     # [{shape: BoxShape3D, xf: Transform3D}] para checar o lugar livre
-var _ghost_mats: Array = []
 var _open := false
 var hp := HP_MAX
+var _dano_visual := 0.0      # fração de dano mostrada (anima até a fração real da vida)
 
 
 ## Deslocamento do U no ponto s (-WIDTH/2 .. +WIDTH/2): reto no centro, curvo nas pontas.
@@ -93,6 +92,7 @@ func setup(is_ghost: bool) -> void:
 		_add_leaf(Vector3(side * win, SILL, 0.0), side)
 	_add_rampa()
 	set_valid(true)
+	ShaderFX.aplicar_dano(_visuals, 0.0)
 
 
 func _ready() -> void:
@@ -212,45 +212,39 @@ func _box(size: Vector3) -> BoxShape3D:
 	return b
 
 
-func _stone() -> StandardMaterial3D:
-	# pedra medieval em blocos: textura projetada no mundo (funciona em qualquer face e em torres)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = TEXTURA_PEDRA
-	m.albedo_color = Color(1.0, 1.0, 1.0)
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3(0.6, 0.6, 0.6)
-	m.roughness = 0.9
-	if ghost:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_ghost_mats.append(m)
-	return m
+func _stone() -> ShaderMaterial:
+	# pedra medieval: um shader compartilhado por todas as paredes (PBR, musgo, rachaduras e desgaste)
+	return ShaderFX.fantasma_material() if ghost else ShaderFX.parede_material()
 
 
-func _wood() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.42, 0.27, 0.14)
-	m.roughness = 0.85
-	if ghost:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_ghost_mats.append(m)
-	return m
+func _wood() -> Material:
+	return ShaderFX.fantasma_material() if ghost else ShaderFX.madeira_material()
 
 
-## Prévia: verde se pode implantar, vermelha se não.
+## Prévia: verde se pode implantar, vermelha se não (parâmetro de instância do shader da prévia).
 func set_valid(ok: bool) -> void:
-	for m in _ghost_mats:
-		var mat := m as StandardMaterial3D
-		mat.albedo_color = Color(0.3, 0.9, 0.4, 0.45) if ok else Color(0.9, 0.3, 0.3, 0.45)
+	ShaderFX.aplicar_valido(self, ok)
 
 
-## Tiro na muralha: tira vida. Com a vida no zero, a muralha quebra (perde a colisão e some).
 func take_damage(dmg: float) -> void:
 	if ghost or hp <= 0.0:
 		return
 	hp -= dmg
+	_animar_dano()
 	if hp <= 0.0:
 		_quebrar()
+
+
+## Desgaste visual acompanha a vida: a fração de dano sobe com um retorno suave (só visual).
+func _animar_dano() -> void:
+	var alvo := 1.0 - clampf(hp / HP_MAX, 0.0, 1.0)
+	var t := create_tween()
+	t.tween_method(_definir_dano_visual, _dano_visual, alvo, 0.3)
+
+
+func _definir_dano_visual(v: float) -> void:
+	_dano_visual = v
+	ShaderFX.aplicar_dano(_visuals, v)
 
 
 func _quebrar() -> void:

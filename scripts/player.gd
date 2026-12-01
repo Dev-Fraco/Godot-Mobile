@@ -411,6 +411,8 @@ func _try_fire() -> void:
 ## Dano recebido. Capacete reduz o dano na cabeça e colete reduz o dano no corpo, até a durabilidade acabar.
 ## Devolve o dano efetivo. (Ainda não há inimigo que atire no jogador; esta é a regra de cálculo.)
 func take_damage(amount: float, region: String) -> float:
+	if amount > 0.0:
+		ShaderFX.hit_flash(_anim)     # só o visual: a piscada de dano não muda o cálculo
 	var dmg := amount
 	if region == "head" and helmet > 0 and helmet_dur > 0.0:
 		dmg *= 1.0 - HELMET_HEAD_REDUCTION[helmet]

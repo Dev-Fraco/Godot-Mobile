@@ -113,6 +113,7 @@ func expor(armas: Array) -> void:
 		slot.position = Vector3(0.0, NIVEIS[nivel], z)
 		_expositor.add_child(slot)
 		var arma := cfg.model.instantiate() as Node3D
+		ShaderFX.aplicar_arma(arma, cfg.model.resource_path.get_file().get_basename())
 		slot.add_child(arma)
 		var caixa := WeaponConfig.caixa_no_espaco(arma, slot)
 		arma.position = Vector3(-caixa.get_center().x, -caixa.position.y, -caixa.get_center().z)

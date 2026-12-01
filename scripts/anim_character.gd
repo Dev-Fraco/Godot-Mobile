@@ -38,6 +38,7 @@ func _ready() -> void:
 	model.rotation.y = PI   # o modelo olha para +Z; o corpo do jogador olha para -Z
 	add_child(model)
 	_bind_skin()
+	ShaderFX.ativar_realce(model)
 	anim_player = AnimationPlayer.new()
 	model.add_child(anim_player)
 	anim_player.add_animation_library("", _load_clips())
@@ -225,6 +226,7 @@ func set_weapon_config(cfg: WeaponConfig) -> void:
 	var arma := cfg.model.instantiate() as Node3D
 	arma.rotation.y = PI
 	_gun_holder.add_child(arma)
+	ShaderFX.aplicar_arma(arma, cfg.model.resource_path.get_file().get_basename())
 	var caixa := WeaponConfig.caixa_no_espaco(arma, _gun_holder)
 	var pega := Vector3(0.0, caixa.position.y + caixa.size.y * 0.35, caixa.position.z + caixa.size.z * 0.3)
 	arma.position = -pega

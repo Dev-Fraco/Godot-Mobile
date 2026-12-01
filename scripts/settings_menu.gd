@@ -155,6 +155,15 @@ func _build_painel_outros() -> void:
 	sombras.name = "sombras"
 	_panel_nodes.append(sombras)
 
+	var shaders := Button.new()
+	shaders.text = "SHADERS E EFEITOS VISUAIS"
+	shaders.add_theme_font_size_override("font_size", 24)
+	shaders.focus_mode = Control.FOCUS_NONE
+	shaders.pressed.connect(_abrir_shaders)
+	_place(shaders, PANEL[0] + 60, 350, PANEL[0] + 900, 420)
+	shaders.name = "shaders"
+	_panel_nodes.append(shaders)
+
 	var texto := Label.new()
 	texto.name = "texto"
 	texto.add_theme_font_size_override("font_size", 24)
@@ -210,6 +219,8 @@ func _show_tab(id: String) -> void:
 		var texto := _find_panel("texto") as Label
 		var prec := _find_panel("precisao") as Control
 		var sombras := _find_panel("sombras") as Control
+		var shaders := _find_panel("shaders") as Control
+		shaders.visible = id == "graficos"
 		prec.visible = id == "controles"
 		sombras.visible = id == "graficos"
 		texto.visible = id != "controles" and id != "graficos"
@@ -224,6 +235,12 @@ func _show_tab(id: String) -> void:
 	_highlight.offset_top = 0
 	_highlight.offset_right = 0
 	_highlight.offset_bottom = 0
+
+
+## Abre o painel SHADERS E EFEITOS VISUAIS sobre o menu (volta ao menu com VOLTAR).
+func _abrir_shaders() -> void:
+	var painel := PainelShaders.new()
+	add_child(painel)
 
 
 func _find_panel(nome: String) -> Node:

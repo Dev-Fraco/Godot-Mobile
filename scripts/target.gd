@@ -35,6 +35,7 @@ func _ready() -> void:
 	_visual(_box_mesh(Vector3(0.18, 0.7, 0.18)), Vector3(-0.42, 1.15, 0))
 	_visual(_box_mesh(Vector3(0.18, 0.7, 0.18)), Vector3(0.42, 1.15, 0))
 	_visual(_sphere_mesh(0.2), Vector3(0, 1.75, 0))
+	ShaderFX.ativar_realce(self)
 
 
 func torso_position() -> Vector3:
@@ -72,9 +73,8 @@ func _respawn() -> void:
 
 
 func _flash() -> void:
-	_mat.albedo_color = Color(1.0, 0.2, 0.2)
-	get_tree().create_timer(0.12).timeout.connect(func() -> void: _mat.albedo_color = Color(0.75, 0.3, 0.25))
-
+	# flash de dano (visual): a intensidade volta ao normal sem alterar a textura do alvo
+	ShaderFX.hit_flash(self)
 
 func _hitbox(layer: int, region: String, shape: Shape3D, pos: Vector3) -> void:
 	var sb := StaticBody3D.new()

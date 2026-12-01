@@ -11,6 +11,10 @@ func _ready() -> void:
 	_build_field()
 	var player := PLAYER_SCENE.instantiate() as Player
 	add_child(player)
+	var realce := RealceInimigos.new()
+	realce.jogador = player
+	add_child(realce)
+	add_child(CargaFX.new())
 	player.global_position = Vector3(0.0, 0.0, 12.0)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -52,6 +56,8 @@ func _build_environment() -> void:
 	env.background_color = Color(0.55, 0.7, 0.85)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.65, 0.65, 0.68)
+	env.glow_enabled = bool(ShaderFX.cfg.get("glow_on", false))     # efeito de tela inteira: só se o perfil pede
+	ShaderFX.ambiente = env
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()

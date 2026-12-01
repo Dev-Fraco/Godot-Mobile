@@ -30,6 +30,10 @@ const DEFAULTS := {
 
 var sens: Dictionary = {}
 var shadows_on := false
+## Efeitos visuais (SHADERS E EFEITOS VISUAIS): valores de ShaderCatalog, salvos na seção [shaders].
+var fx: Dictionary = {}
+## Perfil de desempenho escolhido: BAIXO, EQUILIBRADO ou ALTO (PERSONALIZADO é calculado pelos valores).
+var perfil := "EQUILIBRADO"
 ## 0 = Padrão (assistência com ou sem mira), 1 = Preciso na mira (sem assistência com mira aberta), 2 = Controle total.
 var precision_mode := 0
 ## Pedido do menu: abrir a cena principal já no modo de edição do HUD.
@@ -39,6 +43,7 @@ var open_hud_edit := false
 func _ready() -> void:
 	Engine.max_fps = 60
 	sens = DEFAULTS.duplicate()
+	fx = ShaderCatalog.padroes()
 	load_file()
 
 
@@ -62,14 +67,32 @@ func save_file() -> void:
 		cfg.set_value("sens", k, sens[k])
 	cfg.set_value("graphics", "shadows", shadows_on)
 	cfg.set_value("aim", "mode", precision_mode)
+	for k in fx:
+		cfg.set_value("shaders", k, fx[k])
+	cfg.set_value("shaders", "perfil", perfil)
 	cfg.save(FILE)
 
 
 func load_file() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(FILE) != OK:
+		# primeira abertura: perfil sugerido pelo aparelho
+		perfil = ShaderCatalog.perfil_inicial()
+		ShaderCatalog.aplicar_perfil(fx, perfil)
+		ShaderFX.aplicar(fx)
 		return
 	for k in sens:
 		sens[k] = cfg.get_value("sens", k, sens[k])
 	shadows_on = cfg.get_value("graphics", "shadows", false)
 	precision_mode = cfg.get_value("aim", "mode", 0)
+	for k in fx:
+		fx[k] = cfg.get_value("shaders", k, fx[k])
+	perfil = cfg.get_value("shaders", "perfil", ShaderCatalog.perfil_inicial())
+	ShaderFX.aplicar(fx)
+
+
+## Volta os efeitos visuais ao perfil EQUILIBRADO (os outros ajustes do jogo não mudam).
+func restaurar_efeitos() -> void:
+	fx = ShaderCatalog.padroes()
+	perfil = "EQUILIBRADO"
+	ShaderFX.aplicar(fx)

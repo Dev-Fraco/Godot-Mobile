@@ -54,6 +54,8 @@ func _run() -> void:
 	var missing := []
 	for b in Hud.BUTTONS:
 		var id: String = b[0]
+		if id == "estante":
+			continue            # ARSENAL só aparece perto da estante (testado abaixo)
 		_events.clear()
 		var pos := hud._center(id, size)
 		_touch(hud, pos, true)
@@ -67,6 +69,22 @@ func _run() -> void:
 		elif not (got_down and got_up):
 			missing.append(id)
 	_check("todos os botões do HUD recebem toque (AJUSTES abre a configuração)", missing.is_empty(), "sem resposta: %s" % str(missing))
+
+	# 1b. ARSENAL: só aparece perto da estante de amostras, e tocar nele pede o arsenal
+	var origem := player.global_position
+	player.global_position = Vector3(-20.0, 0.0, 0.0)
+	_check("ARSENAL some longe da estante", not hud._button_visible("estante"))
+	player.global_position = Vector3(-37.2, 0.0, 0.0)
+	_check("ARSENAL aparece encostado na estante", hud._button_visible("estante"))
+	var pediu := [false]
+	var ligacao := func() -> void: pediu[0] = true
+	player.arsenal_pedido.connect(ligacao)
+	var p_estante := hud._center("estante", size)
+	_touch(hud, p_estante, true)
+	_touch(hud, p_estante, false)
+	_check("ARSENAL pede o arsenal ao tocar", pediu[0])
+	player.arsenal_pedido.disconnect(ligacao)
+	player.global_position = origem
 
 	# 2. efeito de cada botão no jogador (o passo 1 já apertou tudo: zera o estado antes)
 	_events.clear()

@@ -1,0 +1,138 @@
+extends SceneTree
+## Teste (headless): as dez armas do pacote funcionam: carregam, têm modelo e ícone, equipam no slot certo,
+## atiram e acertam o bot, aparecem como amostras na estante e o painel do arsenal lista e equipa todas.
+## Rodar: godot --headless --path . -s res://tests/armas_test.gd
+
+var _failed := 0
+
+
+func _check(name: String, ok: bool, info: String = "") -> void:
+	print(("OK    " if ok else "FALHA ") + name + ("" if info == "" else "  [" + info + "]"))
+	if not ok:
+		_failed += 1
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _quadros(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _run() -> void:
+	await process_frame
+	var armas := WeaponConfig.catalogo()
+	_check("catálogo com as 10 armas", armas.size() == 10, str(armas.size()))
+	var nomes := {}
+	var dados_ok := true
+	var modelos_ok := true
+	for n in armas:
+		var cfg := n as WeaponConfig
+		if cfg == null or cfg.model == null or cfg.icon == null or cfg.damage <= 0.0 or cfg.fire_interval <= 0.0 or cfg.magazine <= 0:
+			dados_ok = false
+			continue
+		nomes[cfg.weapon_name] = true
+		var inst := cfg.model.instantiate()
+		if inst.find_children("*", "MeshInstance3D", true, false).is_empty():
+			modelos_ok = false
+		inst.free()
+	_check("cada arma tem modelo, ícone e atributos válidos", dados_ok)
+	_check("cada modelo tem malha visível", modelos_ok)
+	_check("nomes diferentes entre as armas", nomes.size() == 10, str(nomes.size()))
+
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var jogador: Player = null
+	var estante: Prateleira = null
+	var bot: Dummy = null
+	for c in main.get_children():
+		if c is Player:
+			jogador = c
+		if c is Prateleira:
+			estante = c
+		if c is Dummy:
+			bot = c
+	_check("cena com jogador, estante e bot", jogador != null and estante != null and bot != null)
+	if jogador == null or estante == null or bot == null:
+		quit(1)
+		return
+	await process_frame
+	await process_frame
+
+	# amostras: uma por arma, em cima das chapas da estante
+	var amostras := estante.get_node_or_null("Amostras")
+	_check("estante mostra as 10 armas como amostras", amostras != null and amostras.get_child_count() == 10,
+		"%d" % (amostras.get_child_count() if amostras != null else -1))
+
+	# proximidade da estante
+	jogador.global_position = Vector3(0.0, 0.0, 12.0)
+	_check("longe da estante: nenhuma por perto", jogador.estante_proxima() == null)
+	jogador.global_position = Vector3(-37.2, 0.0, 0.0)
+	_check("encostado na estante: ela é a próxima", jogador.estante_proxima() == estante)
+
+	# equipar: rifle vai para o slot 1 (índice 0), pistola para o slot 2 (índice 1)
+	var batalha := armas[6] as WeaponConfig      # Rifle de batalha
+	var completa := armas[1] as WeaponConfig     # Pistola completa
+	jogador.equipar(batalha)
+	_check("rifle equipado na mão e no slot 1", jogador.weapon.weapon_name == "Rifle de batalha" and jogador.weapons[0].weapon_name == "Rifle de batalha")
+	_check("rifle entra com pente e reserva cheios", jogador.mag == 20 and jogador.reserve == 100, "%d/%d" % [jogador.mag, jogador.reserve])
+	jogador.equipar(completa)
+	_check("pistola equipada na mão e no slot 2", jogador.weapon_index == 1 and jogador.weapons[1].weapon_name == "Pistola completa")
+	_check("munição do rifle guardada ao trocar", jogador.ammo_of(0) == [20, 100], str(jogador.ammo_of(0)))
+
+	# mira no peito do bot, 6 m à frente: a câmera (no ombro) precisa ficar alinhada com o bot
+	var bot_pos := bot.global_position
+	jogador.global_position = Vector3(bot_pos.x, 0.0, bot_pos.z + 6.0)
+	var d := bot_pos - jogador.global_position
+	jogador.cam_rig.yaw = atan2(-d.x, -d.z)
+	jogador.cam_rig.pitch = 0.0
+	await _quadros(2)
+	jogador.global_position.x -= jogador.cam_rig.camera.global_position.x - bot_pos.x
+	await _quadros(2)
+	# ajusta o pitch até a direção da câmera apontar para o peito (1,2 m), medindo a inclinação real
+	var y0 := -jogador.cam_rig.camera.global_transform.basis.z.y
+	jogador.cam_rig.pitch = 0.1
+	await _quadros(2)
+	var y1 := -jogador.cam_rig.camera.global_transform.basis.z.y
+	var alvo_y := (1.2 - jogador.cam_rig.camera.global_position.y) / 6.0
+	jogador.cam_rig.pitch = 0.1 * (alvo_y - y0) / (y1 - y0)
+	await _quadros(2)
+	for n in armas:
+		var cfg := n as WeaponConfig
+		jogador.equipar(cfg)
+		await process_frame
+		var suporte := jogador._anim._gun_holder as Node3D
+		var na_mao := suporte != null and suporte.get_child_count() > 0
+		var cano: Vector3 = jogador._anim.muzzle_position()
+		var a_frente := cano.distance_to(suporte.global_position) > 0.1
+		_check("%s: modelo preso na mão e cano na frente" % cfg.weapon_name, na_mao and a_frente)
+		var antes_tiros := jogador.shots_fired
+		var acertos_antes := bot.hits_taken
+		jogador.fire_cd = 0.0
+		jogador.reloading = false
+		jogador._try_fire()
+		_check("%s: atira" % cfg.weapon_name, jogador.shots_fired == antes_tiros + 1)
+		_check("%s: acerta o bot" % cfg.weapon_name, bot.hits_taken == acertos_antes + 1, "acertos=%d" % bot.hits_taken)
+
+	# painel do arsenal: lista as dez armas e equipa a escolhida
+	var painel := ArsenalPainel.new()
+	root.add_child(painel)
+	painel.montar(armas)
+	var botoes := painel.find_children("*", "Button", true, false)
+	_check("painel lista as 10 armas (mais EQUIPAR e FECHAR)", botoes.size() == 12, "botões=%d" % botoes.size())
+	var escolhida := [null]
+	painel.arma_escolhida.connect(func(a: WeaponConfig) -> void: escolhida[0] = a)
+	var fechado := [false]
+	painel.fechado.connect(func() -> void: fechado[0] = true)
+	painel._mostrar(armas[8] as WeaponConfig)      # Sniper
+	painel._escolher()
+	_check("EQUIPAR devolve a arma escolhida e fecha", escolhida[0] != null and (escolhida[0] as WeaponConfig).weapon_name == "Sniper" and fechado[0])
+	jogador.equipar(escolhida[0] as WeaponConfig)
+	_check("arma escolhida no arsenal vai para a mão", jogador.weapon.weapon_name == "Sniper" and jogador.weapons[0].weapon_name == "Sniper")
+
+	print("---")
+	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")
+	quit(1 if _failed > 0 else 0)

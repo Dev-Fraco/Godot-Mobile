@@ -1,0 +1,117 @@
+class_name ArsenalPainel
+extends Control
+## Painel do arsenal, aberto pela estante de amostras: lista as armas com ícone e atributos.
+## Tocar numa arma mostra os dados; EQUIPAR manda a arma para a mão (pistola no slot 2, as demais no slot 1).
+
+signal arma_escolhida(arma: WeaponConfig)
+signal fechado
+
+var _atual: WeaponConfig = null
+var _icone: TextureRect
+var _nome: Label
+var _dados: Label
+var _equipar: Button
+
+
+## Monta a tela com a lista de armas (o painel vai para a árvore antes de montar).
+func montar(armas: Array) -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var fundo := ColorRect.new()
+	fundo.color = Color(0.0, 0.0, 0.0, 0.9)
+	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fundo.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(fundo)
+
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for lado in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		margem.add_theme_constant_override(lado, 24)
+	add_child(margem)
+
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 24)
+	margem.add_child(linha)
+
+	# lista das armas (duas colunas, com rolagem)
+	var rolagem := ScrollContainer.new()
+	rolagem.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	linha.add_child(rolagem)
+	var grade := GridContainer.new()
+	grade.columns = 2
+	grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grade.add_theme_constant_override("h_separation", 12)
+	grade.add_theme_constant_override("v_separation", 12)
+	rolagem.add_child(grade)
+	for n in armas:
+		var cfg := n as WeaponConfig
+		var b := Button.new()
+		b.text = cfg.weapon_name
+		b.icon = cfg.icon
+		b.expand_icon = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(250, 64)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_mostrar.bind(cfg))
+		grade.add_child(b)
+
+	# detalhes da arma escolhida, num quadro escuro próprio
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.07, 0.08, 0.09, 0.97)
+	estilo.border_color = Color(1.0, 0.7, 0.2, 0.9)
+	estilo.set_border_width_all(2)
+	estilo.set_corner_radius_all(12)
+	estilo.set_content_margin_all(16)
+	var quadro := PanelContainer.new()
+	quadro.custom_minimum_size = Vector2(340, 0)
+	quadro.add_theme_stylebox_override("panel", estilo)
+	linha.add_child(quadro)
+	var direita := VBoxContainer.new()
+	direita.add_theme_constant_override("separation", 10)
+	quadro.add_child(direita)
+	_icone = TextureRect.new()
+	_icone.custom_minimum_size = Vector2(0, 180)
+	_icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	direita.add_child(_icone)
+	_nome = Label.new()
+	_nome.add_theme_font_size_override("font_size", 26)
+	_nome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	direita.add_child(_nome)
+	_dados = Label.new()
+	_dados.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	direita.add_child(_dados)
+	_equipar = Button.new()
+	_equipar.text = "EQUIPAR"
+	_equipar.custom_minimum_size = Vector2(0, 56)
+	_equipar.pressed.connect(_escolher)
+	direita.add_child(_equipar)
+	var fechar := Button.new()
+	fechar.text = "FECHAR"
+	fechar.custom_minimum_size = Vector2(0, 48)
+	fechar.pressed.connect(_fechar)
+	direita.add_child(fechar)
+
+	if not armas.is_empty():
+		_mostrar(armas[0] as WeaponConfig)
+
+
+func _mostrar(cfg: WeaponConfig) -> void:
+	_atual = cfg
+	_icone.texture = cfg.icon
+	_nome.text = cfg.weapon_name
+	var tipo := "pistola (slot 2)" if cfg.is_pistol else "arma longa (slot 1)"
+	_dados.text = "Dano por tiro: %d\nCadência: %.1f tiros/s\nPente: %d   Reserva: %d\nTipo: %s" % [
+		int(cfg.damage), 1.0 / cfg.fire_interval, cfg.magazine, cfg.reserve, tipo]
+
+
+func _escolher() -> void:
+	if _atual != null:
+		arma_escolhida.emit(_atual)
+	_fechar()
+
+
+func _fechar() -> void:
+	fechado.emit()
+	queue_free()

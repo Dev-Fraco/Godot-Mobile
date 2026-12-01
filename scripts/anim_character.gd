@@ -24,7 +24,7 @@ var _playback: AnimationNodeStateMachinePlayback
 var _state := ""
 var _gun: BoneAttachment3D
 var _gun_holder: Node3D
-var _muzzle_z := 0.0            # ponta do cano no eixo local do suporte da arma
+var _muzzle_local := Vector3.ZERO   # ponta do cano no eixo local do suporte da arma
 
 
 func _ready() -> void:
@@ -200,8 +200,9 @@ func _find(n: Node, cls: String) -> Node:
 	return null
 
 
-## Arma na mão direita: caixas presas ao osso da mão. long_gun = fuzil (longo), senão pistola (curta).
-func set_weapon(long_gun: bool) -> void:
+## Arma na mão direita: o modelo 3D da arma (GLB) preso ao osso da mão. O modelo do pacote aponta o cano para -Z;
+## no suporte a frente é +Z, então gira 180° em Y. A empunhadura (35% da altura, 30% do comprimento a partir da coronha) fica na palma.
+func set_weapon_config(cfg: WeaponConfig) -> void:
 	var skel := _find(model, "Skeleton3D") as Skeleton3D
 	if skel == null:
 		return
@@ -217,29 +218,23 @@ func set_weapon(long_gun: bool) -> void:
 	var forward_in_bone := (bone_basis.inverse() * Vector3(0, 0, 1)).normalized()
 	_gun_holder.quaternion = Quaternion(Vector3.BACK, forward_in_bone)
 	_gun.add_child(_gun_holder)
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.15, 0.15, 0.17)
-	var length := 0.62 if long_gun else 0.30
-	_muzzle_z = (length + 0.19) if long_gun else (length + 0.02)   # cano (ou corpo da pistola) até a ponta
-	_gun_part(Vector3(0.05, 0.08, length), Vector3(0.0, 0.0, length * 0.5), metal)   # corpo
-	_gun_part(Vector3(0.035, 0.09, 0.035), Vector3(0.0, -0.08, -0.02), metal)       # empunhadura
-	if long_gun:
-		_gun_part(Vector3(0.03, 0.03, 0.22), Vector3(0.0, 0.02, length + 0.08), metal)  # cano
-		_gun_part(Vector3(0.04, 0.08, 0.20), Vector3(0.0, 0.0, -0.12), metal)            # coronha
+	_muzzle_local = Vector3(0.0, 0.0, 0.2)
+	if cfg == null or cfg.model == null:
+		return
+	var arma := cfg.model.instantiate() as Node3D
+	arma.rotation.y = PI
+	_gun_holder.add_child(arma)
+	var caixa := WeaponConfig.caixa_no_espaco(arma, _gun_holder)
+	var pega := Vector3(0.0, caixa.position.y + caixa.size.y * 0.35, caixa.position.z + caixa.size.z * 0.3)
+	arma.position = -pega
+	caixa.position -= pega
+	_muzzle_local = Vector3(0.0, caixa.get_center().y, caixa.end.z)
 
 
 ## Ponto de saída da bala: a ponta do cano. Sem arma, a altura do peito.
 func muzzle_position() -> Vector3:
 	if _gun_holder == null:
 		return global_position + Vector3(0, 1.4, 0)
-	return _gun_holder.global_transform * Vector3(0, 0.02, _muzzle_z)
+	return _gun_holder.global_transform * _muzzle_local
 
 
-func _gun_part(size: Vector3, pos: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	_gun_holder.add_child(mi)

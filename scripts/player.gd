@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 signal stats_changed
 signal damage_popup(screen_pos: Vector2, text: String, is_head: bool)
+signal arsenal_pedido          # o jogador apertou ARSENAL perto de uma estante de amostras
 
 const MAX_HP := 200.0
 const RANGE := 150.0
@@ -26,11 +27,11 @@ const SIGHT_FOV := [70.0, 62.0, 40.0, 22.0, 12.0]
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
 
 var weapons: Array = [
-	load("res://resources/rifle_treino.tres"),
-	load("res://resources/pistola_treino.tres"),
+	load("res://resources/armas/rifle_assalto.tres"),
+	load("res://resources/armas/pistola_compacta.tres"),
 ]
 var weapon_index := 0
-var _ammo: Array = [[30, 120], [12, 48]]   # [pente, reserva] de cada arma enquanto não está na mão
+var _ammo: Array = []   # [pente, reserva] de cada slot enquanto a arma não está na mão; preenchido em _ready
 var weapon: WeaponConfig = weapons[0] as WeaponConfig
 var posture: PostureConfig = load("res://resources/postura_padrao.tres") as PostureConfig
 var inhalers := 2
@@ -102,7 +103,11 @@ func _ready() -> void:
 	add_child(_mesh)
 	_anim = AnimCharacter.new()
 	add_child(_anim)
-	_anim.set_weapon(weapon.weapon_name.contains("Rifle"))
+	for w in weapons:
+		_ammo.append([(w as WeaponConfig).magazine, (w as WeaponConfig).reserve])
+	mag = weapon.magazine
+	reserve = weapon.reserve
+	_anim.set_weapon_config(weapon)
 	set_posture(0)
 	cam_rig = CameraRig.new()
 	add_child(cam_rig)
@@ -242,6 +247,9 @@ func on_button(id: String, down: bool) -> void:
 		"swap":
 			if down:
 				swap_weapon()
+		"estante":
+			if down and estante_proxima() != null:
+				arsenal_pedido.emit()
 		"arma1":
 			if down:
 				select_weapon(0)
@@ -449,12 +457,46 @@ func select_weapon(i: int) -> void:
 	_ammo[weapon_index] = [mag, reserve]
 	weapon_index = i
 	weapon = weapons[weapon_index] as WeaponConfig
-	_anim.set_weapon(weapon.weapon_name.contains("Rifle"))
+	_anim.set_weapon_config(weapon)
 	mag = _ammo[weapon_index][0]
 	reserve = _ammo[weapon_index][1]
 	reloading = false
 	fire_cd = 0.3     # tempo para sacar a arma
 	stats_changed.emit()
+
+
+## Equipa uma arma do arsenal: pistola vai para o slot 2, as demais para o slot 1. Entra com pente e reserva cheios.
+func equipar(arma: WeaponConfig) -> void:
+	if arma == null:
+		return
+	var slot := 1 if arma.is_pistol else 0
+	weapons[slot] = arma
+	_ammo[slot] = [arma.magazine, arma.reserve]
+	if slot == weapon_index:
+		weapon = arma
+		_anim.set_weapon_config(arma)
+		mag = arma.magazine
+		reserve = arma.reserve
+		reloading = false
+		fire_cd = 0.3     # tempo para sacar a arma
+		stats_changed.emit()
+	else:
+		select_weapon(slot)
+
+
+## Estante de amostras a até 2,6 m do jogador (na horizontal), ou null.
+func estante_proxima() -> Prateleira:
+	var melhor: Prateleira = null
+	var menor := 2.6
+	for n in get_tree().get_nodes_in_group("estantes"):
+		var e := n as Prateleira
+		if e == null:
+			continue
+		var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
+		if d < menor:
+			menor = d
+			melhor = e
+	return melhor
 
 
 ## Munição de cada arma (a da mão usa os valores vivos).

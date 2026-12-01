@@ -17,6 +17,7 @@ var _corpo: StaticBody3D
 
 
 func _ready() -> void:
+	add_to_group("estantes")
 	_corpo = StaticBody3D.new()
 	_corpo.name = "Corpo"
 	_corpo.collision_layer = 1
@@ -82,3 +83,36 @@ func _bloco(tamanho: Vector3, xf: Transform3D, cor: Color) -> void:
 	cs.shape = bs
 	cs.transform = xf
 	_corpo.add_child(cs)
+
+
+## Amostras: cada arma deitada sobre a chapa do seu nível, com o cano paralelo à parede (eixo Z) e a base na chapa.
+## Ordem: a mesma de WeaponConfig.CATALOGO; NIVEL_DE_ARMA diz em qual prateleira cada uma fica.
+const NIVEL_DE_ARMA := [0, 0, 0, 1, 1, 1, 2, 2, 3, 3]
+var _expositor: Node3D
+
+
+func expor(armas: Array) -> void:
+	if _expositor != null:
+		_expositor.queue_free()
+	_expositor = Node3D.new()
+	_expositor.name = "Amostras"
+	add_child(_expositor)
+	var quantos := [0, 0, 0, 0]
+	for k in NIVEL_DE_ARMA:
+		quantos[k] += 1
+	var vez := [0, 0, 0, 0]
+	for i in mini(armas.size(), NIVEL_DE_ARMA.size()):
+		var cfg := armas[i] as WeaponConfig
+		if cfg == null or cfg.model == null:
+			continue
+		var nivel: int = NIVEL_DE_ARMA[i]
+		var fatia := LARGURA / float(quantos[nivel])
+		var z: float = -LARGURA * 0.5 + fatia * (int(vez[nivel]) + 0.5)
+		vez[nivel] += 1
+		var slot := Node3D.new()
+		slot.position = Vector3(0.0, NIVEIS[nivel], z)
+		_expositor.add_child(slot)
+		var arma := cfg.model.instantiate() as Node3D
+		slot.add_child(arma)
+		var caixa := WeaponConfig.caixa_no_espaco(arma, slot)
+		arma.position = Vector3(-caixa.get_center().x, -caixa.position.y, -caixa.get_center().z)

@@ -41,6 +41,7 @@ const BUTTONS := [
 	["fire", 0.870, 0.771, 0.175, "ATIRAR"],
 	["inhaler", 0.42, 0.80, 0.05, "INAL"],
 	["freelook", 0.42, 0.92, 0.045, "OLHO"],
+	["estante", 0.30, 0.36, 0.06, "ARSENAL"],
 ]
 const JOY_X := 0.182
 const JOY_Y := 0.797
@@ -63,6 +64,7 @@ var _pointer_button := {}  # índice do toque -> id do botão
 var _last_t := {}          # índice do toque -> último instante (ms)
 var _popups: Array = []
 var _art := {}             # id -> Texture2D (ou null, se não há PNG)
+var bloqueado := false     # painel por cima do HUD (arsenal) aberto: ignora toques
 
 
 func _ready() -> void:
@@ -205,7 +207,25 @@ func _change_alpha(d: float) -> void:
 
 # ---------- toque ----------
 
+## Painel por cima do HUD (arsenal): enquanto ele está aberto o HUD ignora toques.
+## Ao abrir, solta o que estava apertado (tiro, analógico, olhar) para nada ficar preso.
+func set_bloqueado(on: bool) -> void:
+	bloqueado = on
+	if not on:
+		return
+	for idx in _pointer_button.keys():
+		button_changed.emit(str(_pointer_button[idx]), false)
+	_pointer_button.clear()
+	_joy_index = -1
+	_joy_vec = Vector2.ZERO
+	joystick_changed.emit(Vector2.ZERO)
+	_look_index = -1
+	_drag_index = -1
+
+
 func _input(event: InputEvent) -> void:
+	if bloqueado:
+		return
 	var size := get_viewport_rect().size
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
@@ -369,6 +389,8 @@ func _draw() -> void:
 func _button_visible(id: String) -> bool:
 	if player != null and player.cam_rig != null and player.cam_rig.first_person:
 		return id == "aim" or id == "fire"
+	if id == "estante":
+		return player != null and player.estante_proxima() != null
 	return true
 
 
@@ -500,6 +522,43 @@ func _draw_weapon_panel(size: Vector2, font: Font) -> void:
 	var tex := _art_tex("hud_armas")
 	if tex != null:
 		draw_texture_rect(tex, _weapon_block(size), false)
+	if player == null:
+		return
+	# A arte traz um rifle, a munição e a barra fixos: por cima mostramos a arma equipada.
+	# Coordenadas em pixels da imagem (1774 de largura) convertidas pela escala k.
+	var blk := _weapon_block(size)
+	var k := blk.size.x / 1774.0
+	var escuro := Color(0.03, 0.03, 0.03, 1.0)
+	draw_rect(Rect2(blk.position + Vector2(80, 60) * k, Vector2(1600, 420) * k), escuro)
+	var wp := player.weapon as WeaponConfig
+	var am: Array = player.ammo_of(player.weapon_index)
+	_draw_texto_ajustado(font, wp.weapon_name.to_upper(), blk.position + Vector2(120, 135) * k, 1500.0 * k, int(blk.size.y * 0.1), Color(1, 0.9, 0.3))
+	if wp.icon != null:
+		_draw_fit(wp.icon, Rect2(blk.position + Vector2(820, 170) * k, Vector2(800, 225) * k))
+	var linha := "RECARREGANDO" if player.reloading else "%d/%d" % [int(am[0]), int(am[1])]
+	_draw_texto_ajustado(font, linha, blk.position + Vector2(120, 400) * k, 700.0 * k, int(210.0 * k), Color.WHITE)
+	var frac := clampf(float(am[0]) / float(maxi(1, wp.magazine)), 0.0, 1.0)
+	var barra := Rect2(blk.position + Vector2(295, 432) * k, Vector2(1375, 46) * k)
+	draw_rect(barra, Color(0.15, 0.13, 0.05))
+	draw_rect(Rect2(barra.position, Vector2(barra.size.x * frac, barra.size.y)), Color(1, 0.8, 0.2))
+	# slots RIFLE e PISTOLA: ícone da arma de cada um; o slot que está na mão fica destacado (o PUNHO é da arte)
+	for s in [["arma1", 0], ["arma2", 1]]:
+		var r := _slot_rect(s[0], size)
+		var miolo := r.grow(-r.size.x * 0.07)
+		draw_rect(miolo, escuro)
+		var arma := player.weapons[s[1]] as WeaponConfig
+		if arma.icon != null:
+			_draw_fit(arma.icon, miolo.grow(-miolo.size.x * 0.12))
+		if player.weapon_index == s[1]:
+			draw_rect(miolo, Color(1, 0.8, 0.2), false, 3.0)
+
+
+## Texto que diminui até caber na largura dada.
+func _draw_texto_ajustado(font: Font, texto: String, pos: Vector2, largura: float, fs: int, cor: Color) -> void:
+	var f := maxi(6, fs)
+	while f > 6 and font.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x > largura:
+		f -= 1
+	draw_string(font, pos, texto, HORIZONTAL_ALIGNMENT_LEFT, -1, f, cor)
 
 
 ## Retângulo do bloco de armas na tela (canto superior direito); a altura segue a proporção da imagem (1774x887).

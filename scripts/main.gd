@@ -1,4 +1,6 @@
 extends Node3D
+
+var _arsenal: ArsenalPainel = null
 ## Campo de treino: chão, muros, cobertura, um bot parado (só recebe tiro), jogador e HUD.
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -19,10 +21,28 @@ func _ready() -> void:
 	hud.bind(player)
 	hud.set_squad([])
 	hud.config_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/settings.tscn"))
+	player.arsenal_pedido.connect(_abrir_arsenal.bind(layer, hud, player))
 	var st := get_node("/root/Settings")
 	if st.open_hud_edit:
 		st.open_hud_edit = false
 		hud.set_edit(true)
+
+
+## Arsenal sobre o HUD: o HUD para de receber toques enquanto o painel está aberto.
+func _abrir_arsenal(layer: CanvasLayer, hud: Hud, player: Player) -> void:
+	if _arsenal != null:
+		return
+	hud.set_bloqueado(true)
+	_arsenal = ArsenalPainel.new()
+	layer.add_child(_arsenal)
+	_arsenal.montar(WeaponConfig.catalogo())
+	_arsenal.arma_escolhida.connect(player.equipar)
+	_arsenal.fechado.connect(_fechar_arsenal.bind(hud))
+
+
+func _fechar_arsenal(hud: Hud) -> void:
+	hud.set_bloqueado(false)
+	_arsenal = null
 
 
 func _build_environment() -> void:
@@ -49,6 +69,7 @@ func _build_field() -> void:
 	var estante := Prateleira.new()
 	estante.name = "Prateleira"
 	add_child(estante)
+	estante.expor(WeaponConfig.catalogo())
 	estante.position = Vector3(-38.75, 0.0, 0.0)
 	make_box(Vector3(1, 4, 80), Vector3(40, 2, 0), Color(0.45, 0.45, 0.42), 1)
 	# coberturas

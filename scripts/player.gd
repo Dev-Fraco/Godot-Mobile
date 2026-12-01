@@ -68,6 +68,11 @@ var body_yaw := 0.0
 var locked := false      # travamento magnético ativo sobre um alvo
 var cam_rig: CameraRig
 var gel_walls: Array = []
+## Muralha em U (estilo gelo): implantadas (até 3) e a prévia que aparece antes de implantar.
+var muralhas: Array = []
+var muralha_ghost: Muralha = null
+var _muralha_xf := Transform3D.IDENTITY
+var _muralha_ok := false
 
 var _col: CollisionShape3D
 var _shape: CapsuleShape3D
@@ -99,6 +104,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_muralha_preview()
 	fire_cd = maxf(0.0, fire_cd - delta)
 	if reloading:
 		reload_left -= delta
@@ -169,7 +175,10 @@ func _physics_process(delta: float) -> void:
 func on_button(id: String, down: bool) -> void:
 	match id:
 		"fire":
-			fire_held = down
+			if down and muralha_ghost != null:
+				_confirm_muralha()        # na prévia, atirar confirma a implantação (sem tiro)
+			else:
+				fire_held = down
 		"sprint":
 			if down:
 				sprint_toggle = not sprint_toggle
@@ -207,7 +216,10 @@ func on_button(id: String, down: bool) -> void:
 				_inhale_t = INHALE_TIME
 		"gel":
 			if down:
-				place_gel()
+				_toggle_muralha_preview()
+		"janela":
+			if down:
+				_toggle_nearest_window()
 		"freelook":
 			cam_rig.set_freelook(down)
 	stats_changed.emit()
@@ -302,6 +314,8 @@ func _try_fire() -> void:
 	var col := hit.collider as CollisionObject3D
 	if col == null:
 		return
+	if col.has_meta("muralha"):
+		return                         # a muralha bloqueia o tiro (a janela aberta não tem colisão)
 	if col.has_meta("gel"):
 		(col as GelWall).take_damage(weapon.damage)
 		return
@@ -404,6 +418,93 @@ func _finish_reload() -> void:
 	reserve -= take
 	reloading = false
 	reload_left = 0.0
+
+
+# ---------- muralha em U: prévia, implantação e janela ----------
+
+func _toggle_muralha_preview() -> void:
+	if muralha_ghost != null:
+		muralha_ghost.queue_free()
+		muralha_ghost = null
+		return
+	muralha_ghost = Muralha.new()
+	muralha_ghost.setup(true)
+	get_parent().add_child(muralha_ghost)
+
+
+## Posição da muralha: o raio da câmera (centro da tela) até a parede ou o chão, com a distância limitada entre o mínimo
+## e o máximo. Olhando para baixo, a muralha nasce perto do jogador; olhando para o horizonte, na distância máxima.
+func _muralha_aim() -> Transform3D:
+	var yaw := cam_rig.yaw
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var cam := cam_rig.camera
+	var from := cam.global_position
+	var dir := -cam.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * Muralha.MAX_DIST, 1 | Muralha.LAYER)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var flat := 0.0
+	if not hit.is_empty():
+		flat = Vector2(hit.position.x - global_position.x, hit.position.z - global_position.z).length()
+	var d := Muralha.placement_distance(not hit.is_empty(), flat)
+	var base := global_position + fwd * d
+	var gq := PhysicsRayQueryParameters3D.create(base + Vector3(0.0, 3.0, 0.0), base + Vector3(0.0, -3.0, 0.0), 1)
+	var gh := get_world_3d().direct_space_state.intersect_ray(gq)
+	base.y = gh.position.y if not gh.is_empty() else global_position.y
+	return Transform3D(Basis(Vector3.UP, Muralha.yaw_facing_player(fwd)), base)
+
+
+func _update_muralha_preview() -> void:
+	if muralha_ghost == null:
+		return
+	_muralha_xf = _muralha_aim()
+	muralha_ghost.global_transform = _muralha_xf
+	_muralha_ok = _muralha_can_place(_muralha_xf)
+	muralha_ghost.set_valid(_muralha_ok)
+
+
+## Cabe se nenhum bloco da muralha bate em obstáculo, em outra muralha ou no próprio jogador.
+func _muralha_can_place(xf: Transform3D) -> bool:
+	if muralhas.size() >= 3:
+		return false
+	var space := get_world_3d().direct_space_state
+	for p in muralha_ghost.collision_pieces(xf):
+		var sq := PhysicsShapeQueryParameters3D.new()
+		sq.shape = p["shape"]
+		sq.transform = p["xf"]
+		sq.collision_mask = 1 | 2 | Muralha.LAYER
+		sq.exclude = [get_rid()]
+		if not space.intersect_shape(sq, 1).is_empty():
+			return false
+	return true
+
+
+func _confirm_muralha() -> void:
+	if not _muralha_ok:
+		return
+	var m := Muralha.new()
+	m.setup(false)
+	m.global_transform = _muralha_xf
+	get_parent().add_child(m)
+	muralhas.append(m)
+	if muralhas.size() > 3:
+		var old = muralhas.pop_front()
+		old.queue_free()
+	muralha_ghost.queue_free()
+	muralha_ghost = null
+
+
+## Abre ou fecha a janela da muralha mais próxima (até INTERACT_RANGE).
+func _toggle_nearest_window() -> void:
+	var best: Muralha = null
+	var best_d := Muralha.INTERACT_RANGE
+	for m in muralhas:
+		var d := Vector2(m.global_position.x - global_position.x, m.global_position.z - global_position.z).length()
+		if d <= best_d:
+			best_d = d
+			best = m
+	if best != null:
+		best.toggle_window()
 
 
 # ---------- posturas, cura, EP e parede de gel ----------

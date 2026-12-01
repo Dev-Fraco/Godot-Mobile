@@ -120,10 +120,18 @@ func _run() -> void:
 	_touch(hud, fl, false)
 	_check("OLHO solto volta", not player.cam_rig.freelook)
 
-	var gel_before := _count_gel(main)
+	# a varredura acima deixa a prévia da muralha ligada (ATIRAR confirma a prévia): zera antes
+	if player.muralha_ghost != null:
+		player.muralha_ghost.queue_free()
+		player.muralha_ghost = null
 	var g := hud._center("gel", size)
 	_touch(hud, g, true); _touch(hud, g, false)
-	_check("GEL cria uma parede", _count_gel(main) == gel_before + 1, "antes=%d depois=%d" % [gel_before, _count_gel(main)])
+	_check("MURO liga a prévia da muralha", player.muralha_ghost != null)
+	_touch(hud, g, true); _touch(hud, g, false)
+	_check("MURO de novo cancela a prévia", player.muralha_ghost == null)
+	if player.muralha_ghost != null:
+		player.muralha_ghost.queue_free()
+		player.muralha_ghost = null
 
 	var sp := hud._center("sprint", size)
 	_touch(hud, sp, true); _touch(hud, sp, false)

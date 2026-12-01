@@ -28,6 +28,7 @@ func _touch(hud: Hud, pos: Vector2, pressed: bool, idx: int = 0) -> void:
 
 
 func _run() -> void:
+	DirAccess.remove_absolute(Hud.LAYOUT_FILE)   # posições padrão (sem layout salvo de outro teste)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	for i in 3:

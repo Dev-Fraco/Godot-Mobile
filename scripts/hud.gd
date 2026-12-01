@@ -10,6 +10,7 @@ signal look_drag(rel: Vector2, dt: float, is_fire: bool)
 signal config_requested
 
 const LAYOUT_FILE := "user://hud_layout_v2.cfg"
+const ART_DIR := "res://assets/hud/"   # arte dos botões (um PNG por id; sem PNG, desenha o disco com rótulo)
 # id, x, y (frações da largura/altura), raio (fração da altura), rótulo
 # Layout de referência: ícones superiores, armas à direita, coluna da esquerda, mirar/pular/agachar/deitar à direita, atirar embaixo.
 # Os rótulos são textos próprios; os ícones da imagem não são usados.
@@ -63,6 +64,7 @@ var _drag_index := -1
 var _pointer_button := {}  # índice do toque -> id do botão
 var _last_t := {}          # índice do toque -> último instante (ms)
 var _popups: Array = []
+var _art := {}             # id -> Texture2D (ou null, se não há PNG)
 
 
 func _ready() -> void:
@@ -329,6 +331,17 @@ func _draw() -> void:
 			continue
 		var selected := player != null and id.begins_with("arma") and int(id.substr(4)) - 1 == player.weapon_index
 		var pressed: bool = _pointer_button.values().has(id) or selected
+		var tex := _art_tex(id)
+		if tex != null:
+			# arte do botão: amarela quando apertado ou selecionado
+			var tint := Color(1.0, 0.82, 0.45, a) if pressed else Color(1, 1, 1, a)
+			if not id.begins_with("arma") and id != "gel":
+				draw_circle(c, r, Color(0.08, 0.1, 0.11, 0.9 * a))   # fundo escuro opaco: a arma e a pasta não deixam ver o cenário
+			draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), false, tint)
+			_draw_live_count(id, c, r, font)
+			if id == "fire" and player != null and player.knocked:
+				draw_string(font, c + Vector2(-r, r + 22), "AJUDA", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 18, Color.WHITE)
+			continue
 		# botão: retângulo arredondado azul-petróleo; apertado fica âmbar (o toque continua no círculo de raio r)
 		if id == "aim":
 			_draw_aim_button(c, r, a, pressed)
@@ -385,6 +398,21 @@ func _draw_scope(center: Vector2, size: Vector2) -> void:
 	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
 		draw_line(center + d * (ring - 18.0), center + d * (ring + 18.0), ic, 2.0)
 	draw_circle(center, 2.5, Color(1, 0.15, 0.15) if player.locked else ic)
+
+
+## Arte do botão (PNG em assets/hud), ou null se não existe.
+func _art_tex(id: String) -> Texture2D:
+	if not _art.has(id):
+		var p := ART_DIR + id + ".png"
+		_art[id] = load(p) as Texture2D if ResourceLoader.exists(p) else null
+	return _art[id]
+
+
+## Contagem real de kits, desenhada sobre a arte (a arte não traz número).
+func _draw_live_count(id: String, c: Vector2, r: float, font: Font) -> void:
+	if player == null or id != "medkit":
+		return
+	draw_string(font, c + Vector2(r * 0.55, r * 0.8), str(player.medkits), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 
 
 ## Botão redondo: disco translúcido com borda clara; apertado (ou selecionado) fica âmbar.

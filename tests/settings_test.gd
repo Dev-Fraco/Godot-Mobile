@@ -49,7 +49,7 @@ func _run() -> void:
 	_check("layout salvo: posição", absf(float(again._entry("fire")["x"]) - 0.5) < 0.001)
 	_check("layout salvo: tamanho", absf(float(again._entry("fire")["s"]) - 1.3) < 0.001)
 	_check("layout salvo: opacidade", absf(float(again._entry("fire")["a"]) - 0.4) < 0.001)
-	DirAccess.remove_absolute("user://hud_layout.cfg")
+	DirAccess.remove_absolute(Hud.LAYOUT_FILE)   # não deixa o layout de teste no disco
 	hud.queue_free()
 	await process_frame
 

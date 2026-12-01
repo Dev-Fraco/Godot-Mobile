@@ -18,6 +18,8 @@ var look_offset := 0.0
 var freelook := false
 ## Campo de visão desejado (70 sem mira; menor com a ampliação). A câmera se aproxima dele suavemente.
 var fov_target := 70.0
+## Distância do braço da câmera (m). Padrão: ARM_LENGTH. Experimento de perspectiva comprimida muda só este valor.
+var arm_length := ARM_LENGTH
 ## Primeira pessoa (mirando): o braço da câmera encolhe até a cabeça; volta em ~0,1 s ao soltar.
 var first_person := false
 var _fp := 0.0
@@ -29,7 +31,7 @@ func setup(t: Node3D) -> void:
 	target = t
 	top_level = true
 	_arm = SpringArm3D.new()
-	_arm.spring_length = ARM_LENGTH
+	_arm.spring_length = arm_length
 	_arm.collision_mask = 1 | 16      # environment e parede de gel
 	_arm.margin = 0.2
 	_arm.position = Vector3(SHOULDER, 0.0, 0.0)
@@ -57,7 +59,7 @@ func _process(delta: float) -> void:
 	if target == null:
 		return
 	_fp = move_toward(_fp, 1.0 if first_person else 0.0, delta * 10.0)
-	_arm.spring_length = lerpf(ARM_LENGTH, 0.02, _fp)
+	_arm.spring_length = lerpf(arm_length, 0.02, _fp)
 	_arm.position = Vector3(lerpf(SHOULDER, 0.0, _fp), 0.0, 0.0)
 	if not freelook:
 		look_offset = lerpf(look_offset, 0.0, clampf(delta * 10.0, 0.0, 1.0))

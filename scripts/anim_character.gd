@@ -10,10 +10,16 @@ const MODEL := "res://assets/characters/superhero_male/Superhero_Male_FullBody.g
 const ANIM_LIB := "res://assets/animations/UAL1_Standard.glb"
 const XFADE := 0.15
 const PRONE_LIFT := 0.275      # na pose de bruços (Swim_Fwd) o corpo fica 27 cm abaixo do pé; sobe o modelo para encostar no chão
-const PRONE_FULL_SPEED := 1.0  # m/s de rastejar com o ritmo normal da animação
-## Ritmo dos pés por velocidade do corpo (m/s): [velocidade do bloco, velocidade que os pés percorrem no clipe].
-## Medido nos clipes: Walk 1,0 m/s, Jog_Fwd 2,7 m/s, Sprint 3,5 m/s. O clipe é tocado na velocidade do corpo para o pé não deslizar.
-const GAIT := [[0.0, 0.0], [1.5, 1.0], [4.0, 2.7], [7.0, 3.5]]
+const PRONE_FULL_SPEED := 2.5  # rastejar: 1 m/s dá escala 0,4 (melhor valor medido com tests/deslize_test.gd)
+## Locomoção sem mistura entre clipes: misturar andar e trote faz o pé deslizar (os passos têm fases diferentes).
+## Cada velocidade toca um clipe só, com a escala que faz o pé ficar parado no chão (medido em tests/deslize_test.gd):
+## o clipe Walk_Loop percorre 1,0 m/s nos pés e o Jog_Fwd 5,7 m/s. Abaixo de TROCA_TROTE anda; acima, trota.
+const TROCA_TROTE := 2.75
+const RITMO_ANDAR := 1.0      # m/s que os pés percorrem no clipe de andar (escala 1)
+const RITMO_TROTE := 5.7      # m/s que os pés percorrem no clipe de trote (escala 1)
+const RITMO_AGACHADO := 1.11  # m/s que os pés percorrem no clipe de andar agachado (escala 1), medido com tests/deslize_test.gd
+const POS_ANDAR := 1.5        # posição do clipe de andar no espaço de mistura (só um clipe por vez)
+const POS_TROTE := 4.0        # posição do clipe de trote
 const UPPER_BONES := ["spine_01", "spine_02", "spine_03", "neck_01", "Head",
 	"clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
 
@@ -70,7 +76,7 @@ func _build_tree() -> void:
 	stand.add_blend_point(_clip("Idle_Loop"), 0.0)
 	stand.add_blend_point(_clip("Walk_Loop"), 1.5)
 	stand.add_blend_point(_clip("Jog_Fwd_Loop"), 4.0)
-	stand.add_blend_point(_clip("Sprint_Loop"), 7.0)
+	stand.add_blend_point(_clip("Jog_Fwd_Loop"), 7.0)     # corrida: o Jog_Fwd gruda no chão; o Sprint_Loop desliza
 	var crouch := AnimationNodeBlendSpace1D.new()
 	crouch.add_blend_point(_clip("Crouch_Idle_Loop"), 0.0)
 	crouch.add_blend_point(_clip("Crouch_Fwd_Loop"), 1.5)
@@ -122,7 +128,7 @@ func _clip(clip_name: String) -> AnimationNodeAnimation:
 
 ## Atualiza a pose a cada quadro. speed em m/s (velocidade horizontal), aiming 0..1 (camada de mira).
 ## down: nocauteado (queda); prone: de bruços.
-func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: bool, prone: bool = false) -> void:
+func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: bool, prone: bool = false, reverso: bool = false) -> void:
 	if _playback == null:
 		return
 	var target := "stand"
@@ -143,10 +149,19 @@ func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: 
 		_state = target
 	model.position.y = PRONE_LIFT if target == "prone" else 0.0
 	tree.set("parameters/aim/blend_amount", clampf(aiming, 0.0, 1.0))
-	tree.set("parameters/sm/stand/bs/blend_position", speed)
-	tree.set("parameters/sm/crouch/bs/blend_position", speed)
-	tree.set("parameters/sm/stand/ritmo/scale", _gait_scale(speed))
-	tree.set("parameters/sm/crouch/ritmo/scale", _gait_scale(speed))
+	# um clipe por vez (sem mistura): parado = pose de espera; andando = andar ou trote, na escala dos pés
+	var parado := speed < 0.2
+	var pos := 0.0 if parado else (POS_ANDAR if speed < TROCA_TROTE else POS_TROTE)
+	var ideal := RITMO_ANDAR if speed < TROCA_TROTE else RITMO_TROTE
+	var escala := 1.0 if parado else clampf(speed / ideal, 0.25, 3.0)
+	var escala_agachado := 1.0 if parado else clampf(speed / RITMO_AGACHADO, 0.25, 3.0)
+	if reverso and not parado:
+		escala = -escala         # andando para trás (mirando): o clipe toca de trás para frente
+		escala_agachado = -escala_agachado
+	tree.set("parameters/sm/stand/bs/blend_position", pos)
+	tree.set("parameters/sm/crouch/bs/blend_position", pos)
+	tree.set("parameters/sm/stand/ritmo/scale", escala)
+	tree.set("parameters/sm/crouch/ritmo/scale", escala_agachado)
 	tree.set("parameters/sm/prone/ritmo/scale", clampf(speed / PRONE_FULL_SPEED, 0.0, 1.0))
 
 
@@ -158,20 +173,6 @@ func _ritmo(mistura: AnimationNodeBlendSpace1D) -> AnimationNodeBlendTree:
 	arvore.connect_node("ritmo", 0, "bs")
 	arvore.connect_node("output", 0, "ritmo")
 	return arvore
-
-
-## Quanto acelerar (ou frear) a animação para o pé acompanhar a velocidade do corpo.
-func _gait_scale(v: float) -> float:
-	if v < 0.2:
-		return 1.0
-	var ideal: float = GAIT[GAIT.size() - 1][1]
-	for i in GAIT.size() - 1:
-		var a: Array = GAIT[i]
-		var b: Array = GAIT[i + 1]
-		if v <= b[0]:
-			ideal = lerpf(a[1], b[1], (v - a[0]) / (b[0] - a[0]))
-			break
-	return clampf(v / maxf(ideal, 0.1), 0.25, 3.0)
 
 
 ## Fica de pé agora, sem animação de levantar (usado ao apertar CORRER deitado).

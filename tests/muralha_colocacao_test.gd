@@ -19,8 +19,9 @@ func _coloca(p: Player, pos: Vector3, yaw: float) -> bool:
 	p.global_position = pos
 	p.cam_rig.yaw = yaw
 	p.cam_rig.pitch = 0.0
-	p.on_button("gel", true)     # MURO: liga a prévia
-	p.on_button("gel", false)
+	if p.muralha_ghost == null:  # MURO liga a prévia; depois de colocar ela continua ligada (não aperta de novo)
+		p.on_button("gel", true)
+		p.on_button("gel", false)
 	for i in 6:
 		await physics_frame      # deixa a prévia achar a posição
 	var ok := p._muralha_ok

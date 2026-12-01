@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 signal stats_changed
 signal damage_popup(screen_pos: Vector2, text: String, is_head: bool)
+signal parede_atingida(screen_pos: Vector2, text: String)   # dano azul na muralha
 signal arsenal_pedido          # o jogador apertou ARSENAL perto de uma estante de amostras
 
 const MAX_HP := 200.0
@@ -142,6 +143,8 @@ func _physics_process(delta: float) -> void:
 	var kb := Input.get_vector("ui_left", "ui_right", "ui_down", "ui_up")
 	var inp := (move_vec + kb).limit_length(1.0)
 	var moving := inp.length() > 0.08
+	if moving:
+		cancelar_corrida()      # o analógico só anda: mover o analógico desliga a corrida
 	var yaw := cam_rig.yaw
 	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -184,6 +187,7 @@ func _physics_process(delta: float) -> void:
 	body_yaw = lerp_angle(body_yaw, facing, clampf(delta * 12.0, 0.0, 1.0))
 	rotation.y = body_yaw
 
+	_recuando = (aim_on or fire_held) and inp.y < -0.3     # mirando e andando para trás: pés no sentido contrário
 	_update_visual(delta, sprinting)
 	_aim_assist(delta)
 	if fire_held:
@@ -206,10 +210,14 @@ func on_button(id: String, down: bool) -> void:
 					# deitado: já fica de pé e corre, sem animação de levantar
 					set_posture(0)
 					_anim.stand_now()
+				elif posture_state == 1:
+					set_posture(0)          # agachado: levanta e corre
 				sprint_toggle = not sprint_toggle
 			sprint_held = sprint_toggle
 		"jump":
 			if down:
+				if posture_state == 1:
+					set_posture(0)          # agachado: levanta e pula
 				jump_pending = true
 		"crouch":
 			if down:
@@ -310,13 +318,15 @@ func current_sens_key() -> String:
 
 # ---------- mira, tiro e subir mira ----------
 
+var _recuando := false
+
 func _update_visual(delta: float, sprinting: bool) -> void:
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	var aiming := 1.0 if (aim_on or fire_held) else 0.0
 	_aim_t = _aim_t + delta if aim_on else 0.0
 	cam_rig.first_person = aim_on and _aim_t >= 0.1
 	_anim.visible = not cam_rig.first_person
-	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, knocked, posture_state == 2)
+	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, knocked, posture_state == 2, _recuando)
 
 
 func _aim_assist(delta: float) -> void:
@@ -376,7 +386,12 @@ func _try_fire() -> void:
 	if col == null:
 		return
 	if col.has_meta("muralha"):
-		return                         # a muralha bloqueia o tiro (a janela aberta não tem colisão)
+		# a muralha bloqueia o tiro (a janela aberta não tem colisão) e perde vida; o dano aparece em azul
+		var parede := col.get_meta("muralha") as Muralha
+		if parede != null:
+			parede.take_damage(weapon.damage)
+			parede_atingida.emit(cam.unproject_position(hit.position), str(int(round(weapon.damage))))
+		return
 	if col.has_meta("gel"):
 		(col as GelWall).take_damage(weapon.damage)
 		return
@@ -588,11 +603,21 @@ func _confirm_muralha() -> void:
 	m.global_transform = _muralha_xf
 	get_parent().add_child(m)
 	muralhas.append(m)
+	m.destruida.connect(_muralha_quebrou)
 	if muralhas.size() > MURALHA_LIMITE:
 		var old = muralhas.pop_front()      # a sexta some: sai a primeira que foi colocada
 		old.queue_free()
-	muralha_ghost.queue_free()
-	muralha_ghost = null
+	# a prévia continua selecionada: a próxima colocação sai sem tocar em MURO de novo (MURO desliga)
+
+
+func _muralha_quebrou(m: Muralha) -> void:
+	muralhas.erase(m)
+
+
+## Analógico tocado ou movido: a corrida (botão CORRER) desliga e o personagem só anda.
+func cancelar_corrida() -> void:
+	sprint_toggle = false
+	sprint_held = false
 
 
 ## Abre ou fecha a janela da muralha mais próxima (até INTERACT_RANGE).

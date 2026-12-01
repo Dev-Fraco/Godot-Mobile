@@ -43,13 +43,16 @@ func _run() -> void:
 	var v := await _velocidade(90)
 	_check("analógico no máximo anda (sem correr)", absf(v - andar) < 0.25 and v < correr - 0.5, "v=%.2f andar=%.2f" % [v, andar])
 
-	# 2) CORRER liga: com o analógico, corre
+	# 2) CORRER ligado e o analógico é empurrado: mover o analógico desliga a corrida e o personagem só anda
 	_p.on_button("sprint", true)
 	_p.on_button("sprint", false)
+	_p.move_vec = Vector2(0, 1)
 	v = await _velocidade(90)
-	_check("CORRER liga e o personagem corre", absf(v - correr) < 0.3, "v=%.2f correr=%.2f" % [v, correr])
+	_check("analógico empurrado desliga a corrida e o personagem anda", absf(v - andar) < 0.25 and not _p.sprint_held, "v=%.2f" % v)
 
 	# 3) CORRER ligado, analógico solto: corre para a frente
+	_p.on_button("sprint", true)
+	_p.on_button("sprint", false)
 	_p.move_vec = Vector2.ZERO
 	v = await _velocidade(90)
 	_check("CORRER sem analógico corre para a frente", absf(v - correr) < 0.3, "v=%.2f" % v)

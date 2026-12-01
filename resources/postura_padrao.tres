@@ -10,4 +10,4 @@ walk_speed = 4.0
 sprint_speed = 7.0
 crouch_speed_factor = 0.5
 prone_speed_factor = 0.25
-jump_velocity = 4.8
+jump_velocity = 5.88

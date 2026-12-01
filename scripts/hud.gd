@@ -8,6 +8,7 @@ signal joystick_changed(v: Vector2)
 signal button_changed(id: String, down: bool)
 signal look_drag(rel: Vector2, dt: float, is_fire: bool)
 signal config_requested
+signal joystick_tocado                 # o dedo encostou no analógico (cancela a corrida)
 
 const LAYOUT_FILE := "user://hud_layout_v2.cfg"
 const ART_DIR := "res://assets/hud/"   # arte dos botões (um PNG por id; sem PNG, desenha o disco com rótulo)
@@ -85,6 +86,8 @@ func bind(p: Player) -> void:
 		else:
 			p.on_look_drag(rel))
 	p.damage_popup.connect(add_popup)
+	p.parede_atingida.connect(add_popup_parede)
+	joystick_tocado.connect(func() -> void: p.cancelar_corrida())
 
 
 func set_edit(on: bool) -> void:
@@ -96,6 +99,11 @@ func set_edit(on: bool) -> void:
 
 func add_popup(screen_pos: Vector2, text: String, is_head: bool) -> void:
 	_popups.append({"pos": screen_pos, "text": text, "head": is_head, "t": 0.0})
+
+
+## Dano na parede de proteção: número azul.
+func add_popup_parede(screen_pos: Vector2, text: String) -> void:
+	_popups.append({"pos": screen_pos, "text": text, "head": false, "t": 0.0, "azul": true})
 
 
 func _process(delta: float) -> void:
@@ -245,6 +253,7 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 		return
 	if _joy_index == -1 and pos.distance_to(_center("joystick", size)) <= _radius("joystick", size) * 1.4:
 		_joy_index = idx
+		joystick_tocado.emit()
 		_set_joy(pos, size)
 		return
 	for b in BUTTONS:
@@ -488,7 +497,10 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	for p in _popups:
 		var pos: Vector2 = p["pos"] + Vector2(0, -float(p["t"]) * 60.0)
 		var a := clampf(1.0 - float(p["t"]) / 0.9, 0.0, 1.0)
-		_draw_number(str(p["text"]), pos, bool(p["head"]), a, size)
+		if bool(p.get("azul", false)):
+			_draw_dano_azul(str(p["text"]), pos, a, font)
+		else:
+			_draw_number(str(p["text"]), pos, bool(p["head"]), a, size)
 
 
 ## Bússola no topo: rumo da câmera, marcas a cada 15 graus (N, L, S, O nos pontos cardeais).
@@ -601,6 +613,12 @@ func _draw_bars(size: Vector2, font: Font) -> void:
 	draw_string(font, Vector2(bx + bw + 18, hy + 12), "Capacete nível %d (%d)   Colete nível %d (%d)" % [
 		player.helmet, int(player.helmet_dur), player.vest, int(player.vest_dur)],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.4))
+
+
+## Dano em azul (parede): texto com sombra, para não se confundir com o dano dos alvos.
+func _draw_dano_azul(text: String, c: Vector2, a: float, font: Font) -> void:
+	draw_string(font, c + Vector2(-100, 2), text, HORIZONTAL_ALIGNMENT_CENTER, 200, 34, Color(0, 0, 0, 0.7 * a))
+	draw_string(font, c + Vector2(-102, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 200, 34, Color(0.3, 0.7, 1.0, a))
 
 
 ## Número de dano com a arte: cada dígito é um PNG (assets/hud/dano). Amarelo no corpo, vermelho na cabeça.

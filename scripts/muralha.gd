@@ -22,6 +22,13 @@ const INTERACT_RANGE := 4.5
 const MIN_DIST := 2.2       # as pontas têm 1,6 m: mais perto que isso batem no próprio jogador
 const MAX_DIST := 30.0      # alcance para colocar: mira em qualquer canto (até 30 m)
 const LAYER := 16           # mesma camada do gel: tiro, câmera e movimento já a consideram
+const RAMPA_INCLINACAO := 80.0   # graus: a face da rampa ao lado da janela
+const RAMPA_ALTURA := 1.2
+const RAMPA_LARGURA := 0.4       # ao longo da parede, colada na lateral da janela
+const HP_MAX := 700.0       # vida de cada muralha: cada tiro tira o dano da arma; em zero, ela quebra
+const TEXTURA_PEDRA := preload("res://assets/textures/pedra_medieval.png")
+
+signal destruida(muralha: Muralha)
 
 var ghost := false
 var _visuals: Node3D
@@ -30,6 +37,7 @@ var _leaf_tweens: Array = [null, null]
 var _pieces: Array = []     # [{shape: BoxShape3D, xf: Transform3D}] para checar o lugar livre
 var _ghost_mats: Array = []
 var _open := false
+var hp := HP_MAX
 
 
 ## Deslocamento do U no ponto s (-WIDTH/2 .. +WIDTH/2): reto no centro, curvo nas pontas.
@@ -83,6 +91,7 @@ func setup(is_ghost: bool) -> void:
 		_add_tower(Vector3(side * half, 0.0, DEPTH))
 	for side in [-1.0, 1.0]:
 		_add_leaf(Vector3(side * win, SILL, 0.0), side)
+	_add_rampa()
 	set_valid(true)
 
 
@@ -101,6 +110,45 @@ func _add_piece(mid: Vector3, yaw: float, length: float, y0: float, y1: float) -
 	_pieces.append({"shape": _box(size), "xf": xf})
 	if not ghost:
 		_add_body(xf, size, self)
+
+
+## Rampa de 80° encostada na parede, ao lado da janela (lado direito, do lado de fora, em -Z).
+## Perfil em triângulo: a base vai do pé da rampa (fora) até a parede; a face sobe a 80° até a altura RAMPA_ALTURA.
+func _add_rampa() -> void:
+	var h := RAMPA_ALTURA
+	var r := h / tan(deg_to_rad(RAMPA_INCLINACAO))      # quanto a base avança para fora
+	var x0 := WINDOW_W / 2.0
+	var x1 := x0 + RAMPA_LARGURA
+	var a := [Vector3(x0, 0.0, -r), Vector3(x0, 0.0, 0.0), Vector3(x0, h, 0.0)]
+	var b := [Vector3(x1, 0.0, -r), Vector3(x1, 0.0, 0.0), Vector3(x1, h, 0.0)]
+	var faces := [[a[0], a[1], b[1], b[0]], [a[1], a[2], b[2], b[1]], [a[0], a[2], b[2], b[0]]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for f in faces:
+		for tri in [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]:
+			for v in [tri[2], tri[1], tri[0]]:        # ordem horária vista de fora (a face aparece de fora)
+				st.add_vertex(v)
+	for v in [a[2], a[1], a[0]]:
+		st.add_vertex(v)
+	for v in [b[0], b[1], b[2]]:
+		st.add_vertex(v)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _stone()
+	_visuals.add_child(mi)
+	if not ghost:
+		var pontos := PackedVector3Array(a + b)
+		var forma := ConvexPolygonShape3D.new()
+		forma.points = pontos
+		var corpo := StaticBody3D.new()
+		corpo.collision_layer = LAYER
+		corpo.collision_mask = 0
+		corpo.set_meta("muralha", self)
+		var cs := CollisionShape3D.new()
+		cs.shape = forma
+		corpo.add_child(cs)
+		add_child(corpo)
 
 
 func _add_merlon(mid: Vector3, yaw: float) -> void:
@@ -165,8 +213,13 @@ func _box(size: Vector3) -> BoxShape3D:
 
 
 func _stone() -> StandardMaterial3D:
+	# pedra medieval em blocos: textura projetada no mundo (funciona em qualquer face e em torres)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.5, 0.48, 0.44)
+	m.albedo_texture = TEXTURA_PEDRA
+	m.albedo_color = Color(1.0, 1.0, 1.0)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(0.6, 0.6, 0.6)
 	m.roughness = 0.9
 	if ghost:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -189,6 +242,24 @@ func set_valid(ok: bool) -> void:
 	for m in _ghost_mats:
 		var mat := m as StandardMaterial3D
 		mat.albedo_color = Color(0.3, 0.9, 0.4, 0.45) if ok else Color(0.9, 0.3, 0.3, 0.45)
+
+
+## Tiro na muralha: tira vida. Com a vida no zero, a muralha quebra (perde a colisão e some).
+func take_damage(dmg: float) -> void:
+	if ghost or hp <= 0.0:
+		return
+	hp -= dmg
+	if hp <= 0.0:
+		_quebrar()
+
+
+func _quebrar() -> void:
+	destruida.emit(self)
+	for b in find_children("*", "StaticBody3D", true, false):
+		(b as StaticBody3D).collision_layer = 0   # o tiro e o jogador passam a atravessar os restos
+	var t := create_tween()
+	t.tween_property(_visuals, "scale", Vector3(1.0, 0.02, 1.0), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	t.tween_callback(queue_free)
 
 
 ## Abre a janela se estiver fechada; fecha se estiver aberta. As duas portinholas abrem de forma independente.

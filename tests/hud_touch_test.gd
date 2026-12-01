@@ -1,0 +1,153 @@
+extends SceneTree
+## Teste (headless): cada botão do HUD recebe toque no centro, emite press/release e muda o estado do jogador.
+## Rodar: godot --headless --path . -s res://tests/hud_touch_test.gd
+
+var _failed := 0
+var _events: Array = []
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _check(name: String, ok: bool, info: String = "") -> void:
+	print(("OK    " if ok else "FALHA ") + name + ("" if info == "" else "  [" + info + "]"))
+	if not ok:
+		_failed += 1
+
+
+const PHONE := Vector2(1560, 720)   # celular em paisagem (2340x1080): a lógica de toque recebe esse tamanho
+
+
+func _touch(hud: Hud, pos: Vector2, pressed: bool, idx: int = 0) -> void:
+	if pressed:
+		hud._press(idx, pos, PHONE)
+	else:
+		hud._release(idx)
+
+
+func _run() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	for i in 3:
+		await process_frame
+	var player: Player = null
+	var hud: Hud = null
+	for c in main.get_children():
+		if c is Player:
+			player = c
+		if c is CanvasLayer:
+			hud = c.get_child(0) as Hud
+	_check("jogador e HUD criados", player != null and hud != null)
+	if player == null or hud == null:
+		quit(1)
+		return
+	hud.button_changed.connect(func(id: String, down: bool) -> void: _events.append([id, down]))
+	var size := PHONE
+
+	# 1. todo botão recebe o toque no centro e solta
+	var missing := []
+	for b in Hud.BUTTONS:
+		var id: String = b[0]
+		_events.clear()
+		var pos := hud._center(id, size)
+		_touch(hud, pos, true)
+		_touch(hud, pos, false)
+		var got_down := _events.has([id, true])
+		var got_up := _events.has([id, false])
+		if not (got_down and got_up):
+			missing.append(id)
+	_check("os 13 botões recebem toque (press e release)", missing.is_empty(), "sem resposta: %s" % str(missing))
+
+	# 2. efeito de cada botão no jogador (o passo 1 já apertou tudo: zera o estado antes)
+	_events.clear()
+	player.aim_on = false
+	player.set_posture(0)
+	player._inhale_t = 0.0
+	player.inhalers = 2
+	player.reloading = false
+	player.cam_rig.freelook = false
+	player.fire_held = false
+	player.sprint_held = false
+	var c := hud._center("crouch", size)
+	_touch(hud, c, true); _touch(hud, c, false)
+	_check("AGACHAR agacha", player.posture_state == 1)
+	_touch(hud, c, true); _touch(hud, c, false)
+	_check("AGACHAR de novo levanta", player.posture_state == 0)
+
+	var p := hud._center("prone", size)
+	_touch(hud, p, true); _touch(hud, p, false)
+	_check("DEITAR deita", player.posture_state == 2)
+	_touch(hud, p, true); _touch(hud, p, false)
+	_check("DEITAR de novo levanta", player.posture_state == 0)
+
+	var a := hud._center("aim", size)
+	_touch(hud, a, true); _touch(hud, a, false)
+	_check("MIRAR liga a mira", player.aim_on)
+	_touch(hud, a, true); _touch(hud, a, false)
+	_check("MIRAR de novo desliga a mira", not player.aim_on)
+
+	var s := hud._center("sight", size)
+	var sight0 := player.sight_index
+	_touch(hud, s, true); _touch(hud, s, false)
+	_check("MIRA troca a ampliação", player.sight_index != sight0)
+
+	var sw := hud._center("swap", size)
+	var w0 := player.weapon_index
+	_touch(hud, sw, true); _touch(hud, sw, false)
+	_check("TROCA troca de arma", player.weapon_index != w0)
+
+	player.mag = 5
+	var rl := hud._center("reload", size)
+	_touch(hud, rl, true); _touch(hud, rl, false)
+	_check("RECARGA começa a recarregar", player.reloading)
+
+	var inh := hud._center("inhaler", size)
+	var inh0 := player.inhalers
+	_touch(hud, inh, true); _touch(hud, inh, false)
+	_check("INAL gasta um inalador", player.inhalers == inh0 - 1)
+
+	var kit := hud._center("medkit", size)
+	_touch(hud, kit, true)
+	_check("KIT segurado marca o uso do kit", player.medkit_held)
+	_touch(hud, kit, false)
+	_check("KIT solto para o uso", not player.medkit_held)
+
+	var fl := hud._center("freelook", size)
+	_touch(hud, fl, true)
+	_check("OLHO segurado ativa a olhadinha", player.cam_rig.freelook)
+	_touch(hud, fl, false)
+	_check("OLHO solto volta", not player.cam_rig.freelook)
+
+	var gel_before := _count_gel(main)
+	var g := hud._center("gel", size)
+	_touch(hud, g, true); _touch(hud, g, false)
+	_check("GEL cria uma parede", _count_gel(main) == gel_before + 1, "antes=%d depois=%d" % [gel_before, _count_gel(main)])
+
+	var sp := hud._center("sprint", size)
+	_touch(hud, sp, true)
+	_check("CORRER segurado liga o sprint", player.sprint_held)
+	_touch(hud, sp, false)
+	_check("CORRER solto desliga", not player.sprint_held)
+
+	var fi := hud._center("fire", size)
+	_touch(hud, fi, true)
+	_check("ATIRAR segurado mantém o tiro", player.fire_held)
+	_touch(hud, fi, false)
+	_check("ATIRAR solto para", not player.fire_held)
+
+	var j := hud._center("jump", size)
+	_touch(hud, j, true); _touch(hud, j, false)
+	_check("PULAR pede o pulo", player.jump_pending or player.velocity.y > 0.0)
+
+	print("---")
+	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")
+	quit(1 if _failed > 0 else 0)
+
+
+func _count_gel(main: Node) -> int:
+	var n := 0
+	for c in main.get_children():
+		if c.has_meta("gel"):
+			n += 1
+	return n

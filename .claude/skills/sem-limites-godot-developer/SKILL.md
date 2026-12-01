@@ -84,6 +84,8 @@ Ainda não há rede. Quando for necessário: `MultiplayerSpawner` e `Multiplayer
 
 ## Testes e depuração
 
+Ferramentas MCP disponíveis (servidor `godot`, configurado em `.mcp.json`): `test_run` roda o GUT; `game_run` roda a cena; `game_scene_tree` lê a árvore em execução; `game_performance` mede FPS (headless, não é o celular); `game_screenshot` captura a tela; `script_check` valida GDScript. Com o editor aberto no projeto, também `scene_tree`, `node_get` e `node_set_properties`.
+
 - Headless por cena: `godot --headless --path . -s res://tests/<nome>.gd` (saída com `OK`/`FALHA` e `TODOS OS TESTES PASSARAM`).
 - GUT (`tests/gut/`): `godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/gut -ginclude_subdirs -gexit`.
 - `shot_test.gd` precisa de tela: `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility -s res://tests/shot_test.gd`.

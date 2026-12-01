@@ -33,7 +33,7 @@ A skill `sem-limites-godot-developer` (em `.claude/skills/`) tem o detalhe técn
 
 ## Ferramentas
 
-- **Godot MCP (OREBRON):** exige Godot 4.4 ou mais novo; o projeto está em 4.6.
+- **Godot MCP (OREBRON):** instalado em `addons/godot_mcp` (plugin ativo em `project.godot`) e configurado no `.mcp.json` com caminhos absolutos. O servidor é o binário `godot-mcp` (compilado a partir de `github.com/OREBRON/godot-mcp`). Ferramentas úteis: `project_info`, `test_run` (GUT), `game_run` / `game_scene_tree` / `game_screenshot` / `game_performance` / `game_stop` (sem editor), e as de cena (`scene_tree`, `node_*`) com o editor aberto. O `.mcp.json` não é versionado (caminhos da máquina); para recriar: `godot-mcp config --project <repo> --godot <caminho do Godot 4.6>`.
 - **GUT:** instalado em `addons/gut` (versão 9.6.1, que declara suporte ao Godot 4.6). A 9.3.1 não roda no 4.6 (classe `Logger` conflita com a nativa).
 - **Godot 4.6-stable** é o binário de referência. Se não houver `godot` no PATH, baixe `Godot_v4.6-stable_linux.x86_64.zip` das releases oficiais.
 

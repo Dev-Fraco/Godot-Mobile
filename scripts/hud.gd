@@ -494,21 +494,37 @@ func _draw_compass(size: Vector2, font: Font) -> void:
 	draw_line(Vector2(cx, cy - 26), Vector2(cx + 7, cy - 36), Color(1, 0.85, 0.3), 3.0)
 
 
-## Painel da arma na mão (canto superior direito): nome, pente/reserva e barra do pente.
+## Painel da arma (canto superior direito), com a arte da imagem de referência: a silhueta da arma na mão,
+## a munição e a barra do pente. Os números e a barra são desenhados pelo jogo, então acompanham a munição real.
 func _draw_weapon_panel(size: Vector2, font: Font) -> void:
-	var r := Rect2(size.x * 0.712, size.y * 0.042, size.x * 0.278, size.y * 0.17)
-	draw_rect(r, Color(0.08, 0.07, 0.06, 0.8))
-	draw_rect(r, Color(1, 0.7, 0.2, 0.9), false, 3.0)
+	var w := size.x * 0.278
+	var h := w / 2.62                           # proporção do painel na arte
+	var r := Rect2(size.x * 0.712, size.y * 0.042, w, h)
+	var bg := _art_tex("painel_arma")
+	if bg != null:
+		draw_texture_rect(bg, r, false)
+	else:
+		draw_rect(r, Color(0.08, 0.07, 0.06, 0.8))
+		draw_rect(r, Color(1, 0.7, 0.2, 0.9), false, 3.0)
+	var sprite := _art_tex("arma_rifle_sprite") if player.weapon_index == 0 else _art_tex("arma_pistola_sprite")
+	if sprite != null:
+		_draw_fit(sprite, Rect2(r.position + Vector2(w * 0.27, h * 0.12), Vector2(w * 0.68, h * 0.62)))
 	var wp := player.weapon as WeaponConfig
 	var am: Array = player.ammo_of(player.weapon_index)
-	var nome := wp.weapon_name.to_upper()
-	if player.reloading:
-		nome += "  RECARREGANDO"
-	draw_string(font, r.position + Vector2(18, 34), nome, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 36, 18, Color(1, 0.9, 0.3))
-	draw_string(font, r.position + Vector2(18, r.size.y * 0.72), "%d/%d" % [int(am[0]), int(am[1])],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
+	var txt := "RECARREGANDO" if player.reloading else "%d/%d" % [int(am[0]), int(am[1])]
+	draw_string(font, r.position + Vector2(w * 0.078, h * 0.70), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.36), Color.WHITE)
 	var frac := clampf(float(am[0]) / float(maxi(1, wp.magazine)), 0.0, 1.0)
-	draw_rect(Rect2(r.position.x + 18, r.position.y + r.size.y - 22, (r.size.x - 36) * frac, 8), Color(1, 0.7, 0.2))
+	var bar := Rect2(r.position.x + w * 0.082, r.position.y + h * 0.765, w * 0.846, h * 0.055)
+	draw_rect(bar, Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Color(1.0, 0.78, 0.15))
+
+
+## Desenha a textura inteira dentro da caixa, mantendo a proporção e centralizada.
+func _draw_fit(tex: Texture2D, box: Rect2) -> void:
+	var sz := tex.get_size()
+	var k := minf(box.size.x / sz.x, box.size.y / sz.y)
+	var s2 := sz * k
+	draw_texture_rect(tex, Rect2(box.position + (box.size - s2) * 0.5, s2), false)
 
 
 ## Barras de vida (HP) e energia (EP) embaixo, ao centro; capacete e colete em texto ao lado.

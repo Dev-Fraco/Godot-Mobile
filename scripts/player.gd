@@ -55,6 +55,8 @@ var reload_left := 0.0
 var fire_cd := 0.0
 var move_vec := Vector2.ZERO
 var sprint_held := false
+var sprint_toggle := false   # CORRER liga/desliga
+var _aim_t := 0.0             # tempo mirando (primeira pessoa só depois de 0,1 s)
 var fire_held := false
 var medkit_held := false
 var medkit_t := 0.0
@@ -106,6 +108,7 @@ func _physics_process(delta: float) -> void:
 	if knocked:
 		move_vec = Vector2.ZERO
 		sprint_held = false
+		sprint_toggle = false
 		fire_held = false
 		jump_pending = false
 	_update_medkit(delta)
@@ -168,7 +171,9 @@ func on_button(id: String, down: bool) -> void:
 		"fire":
 			fire_held = down
 		"sprint":
-			sprint_held = down
+			if down:
+				sprint_toggle = not sprint_toggle
+			sprint_held = sprint_toggle
 		"jump":
 			if down:
 				jump_pending = true
@@ -181,6 +186,7 @@ func on_button(id: String, down: bool) -> void:
 		"aim":
 			if down:
 				aim_on = not aim_on
+				_aim_t = 0.0
 				cam_rig.fov_target = SIGHT_FOV[sight_index] if aim_on else 70.0
 		"sight":
 			if down:
@@ -237,6 +243,9 @@ func current_sens_key() -> String:
 func _update_visual(delta: float, sprinting: bool) -> void:
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	var aiming := 1.0 if (aim_on or fire_held) else 0.0
+	_aim_t = _aim_t + delta if aim_on else 0.0
+	cam_rig.first_person = aim_on and _aim_t >= 0.1
+	_anim.visible = not cam_rig.first_person
 	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, posture_state == 2)
 
 

@@ -18,6 +18,9 @@ var look_offset := 0.0
 var freelook := false
 ## Campo de visão desejado (70 sem mira; menor com a ampliação). A câmera se aproxima dele suavemente.
 var fov_target := 70.0
+## Primeira pessoa (mirando): o braço da câmera encolhe até a cabeça; volta em ~0,1 s ao soltar.
+var first_person := false
+var _fp := 0.0
 var camera: Camera3D
 var _arm: SpringArm3D
 
@@ -53,6 +56,9 @@ func set_freelook(on: bool) -> void:
 func _process(delta: float) -> void:
 	if target == null:
 		return
+	_fp = move_toward(_fp, 1.0 if first_person else 0.0, delta * 10.0)
+	_arm.spring_length = lerpf(ARM_LENGTH, 0.02, _fp)
+	_arm.position = Vector3(lerpf(SHOULDER, 0.0, _fp), 0.0, 0.0)
 	if not freelook:
 		look_offset = lerpf(look_offset, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	global_position = target.global_position + Vector3(0.0, HEIGHT, 0.0)

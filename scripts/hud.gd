@@ -218,6 +218,8 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 		_set_joy(pos, size)
 		return
 	for b in BUTTONS:
+		if not _button_visible(b[0]):
+			continue
 		if pos.distance_to(_center(b[0], size)) <= _radius(b[0], size):
 			_pointer_button[idx] = b[0]
 			button_changed.emit(b[0], true)
@@ -310,8 +312,13 @@ func _draw() -> void:
 		var c := _center(id, size)
 		var r := _radius(id, size)
 		var a := _alpha(id)
+		if not _button_visible(id):
+			continue
 		var pressed: bool = _pointer_button.values().has(id)
 		# botão: retângulo arredondado azul-petróleo; apertado fica âmbar (o toque continua no círculo de raio r)
+		if id == "aim":
+			_draw_aim_button(c, r, a, pressed)
+			continue
 		draw_style_box(_button_style(pressed, a), Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)))
 		var label := str(b[4])
 		if id == "fire" and player != null and player.knocked:
@@ -333,6 +340,42 @@ func _draw() -> void:
 
 
 ## Estilo dos botões: fundo azul-petróleo translúcido, borda clara; apertado vira âmbar.
+## Na mira (primeira pessoa) só ficam MIRAR e ATIRAR; os outros botões somem.
+func _button_visible(id: String) -> bool:
+	if player != null and player.cam_rig != null and player.cam_rig.first_person:
+		return id == "aim" or id == "fire"
+	return true
+
+
+## MIRAR: círculo com ícone de mira; apertado (mirando) fica âmbar.
+func _draw_aim_button(c: Vector2, r: float, a: float, pressed: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1.0, 0.7, 0.2, 0.6 * a) if pressed else Color(0.1, 0.25, 0.27, 0.6 * a)
+	sb.border_color = Color(1.0, 0.85, 0.4, a) if pressed else Color(0.3, 0.9, 0.85, 0.8 * a)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(int(r))
+	draw_style_box(sb, Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)))
+	var ic := Color(1, 1, 1, 0.95 * a)
+	var g := r * 0.5
+	draw_arc(c, g, 0.0, TAU, 32, ic, 2.5)
+	draw_line(c + Vector2(-r * 0.75, 0), c + Vector2(-g * 0.4, 0), ic, 2.5)
+	draw_line(c + Vector2(r * 0.75, 0), c + Vector2(g * 0.4, 0), ic, 2.5)
+	draw_line(c + Vector2(0, -r * 0.75), c + Vector2(0, -g * 0.4), ic, 2.5)
+	draw_line(c + Vector2(0, r * 0.75), c + Vector2(0, g * 0.4), ic, 2.5)
+	draw_circle(c, 2.5, ic)
+
+
+## Mira na tela (primeira pessoa): anel, traços e ponto central; vermelho quando travada no alvo.
+func _draw_scope(center: Vector2, size: Vector2) -> void:
+	var ring := size.y * 0.30
+	var ic := Color(1, 0.95, 0.9, 0.92)
+	draw_arc(center, ring, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 5.0)
+	draw_arc(center, ring, 0.0, TAU, 96, ic, 2.0)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+		draw_line(center + d * (ring - 18.0), center + d * (ring + 18.0), ic, 2.0)
+	draw_circle(center, 2.5, Color(1, 0.15, 0.15) if player.locked else ic)
+
+
 func _button_style(pressed: bool, a: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(1.0, 0.7, 0.2, 0.55 * a) if pressed else Color(0.1, 0.25, 0.27, 0.55 * a)
@@ -357,11 +400,14 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	if player.knocked:
 		draw_string(font, Vector2(0, center.y - 80), "NOCAUTEADO  %d s" % int(ceil(player.knock_time_left())),
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(1, 0.4, 0.3))
-	var col := Color(1, 0.15, 0.15) if player.locked else Color(1, 1, 1, 0.9)
-	draw_line(center + Vector2(-14, 0), center + Vector2(-5, 0), col, 2.0)
-	draw_line(center + Vector2(5, 0), center + Vector2(14, 0), col, 2.0)
-	draw_line(center + Vector2(0, -14), center + Vector2(0, -5), col, 2.0)
-	draw_line(center + Vector2(0, 5), center + Vector2(0, 14), col, 2.0)
+	if player.cam_rig.first_person:
+		_draw_scope(center, size)
+	else:
+		var col := Color(1, 0.15, 0.15) if player.locked else Color(1, 1, 1, 0.9)
+		draw_line(center + Vector2(-14, 0), center + Vector2(-5, 0), col, 2.0)
+		draw_line(center + Vector2(5, 0), center + Vector2(14, 0), col, 2.0)
+		draw_line(center + Vector2(0, -14), center + Vector2(0, -5), col, 2.0)
+		draw_line(center + Vector2(0, 5), center + Vector2(0, 14), col, 2.0)
 	var bw := 360.0
 	var bx := size.x * 0.5 - bw * 0.5
 	draw_rect(Rect2(bx, size.y - 58, bw, 18), Color(0, 0, 0, 0.5))

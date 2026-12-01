@@ -69,6 +69,7 @@ func _run() -> void:
 	player.cam_rig.freelook = false
 	player.fire_held = false
 	player.sprint_held = false
+	player.sprint_toggle = false
 	var c := hud._center("crouch", size)
 	_touch(hud, c, true); _touch(hud, c, false)
 	_check("AGACHAR agacha", player.posture_state == 1)
@@ -125,10 +126,10 @@ func _run() -> void:
 	_check("GEL cria uma parede", _count_gel(main) == gel_before + 1, "antes=%d depois=%d" % [gel_before, _count_gel(main)])
 
 	var sp := hud._center("sprint", size)
-	_touch(hud, sp, true)
-	_check("CORRER segurado liga o sprint", player.sprint_held)
-	_touch(hud, sp, false)
-	_check("CORRER solto desliga", not player.sprint_held)
+	_touch(hud, sp, true); _touch(hud, sp, false)
+	_check("CORRER liga (toque solto não desliga)", player.sprint_held)
+	_touch(hud, sp, true); _touch(hud, sp, false)
+	_check("CORRER de novo desliga", not player.sprint_held)
 
 	var fi := hud._center("fire", size)
 	_touch(hud, fi, true)

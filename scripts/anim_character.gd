@@ -114,6 +114,13 @@ func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: 
 	tree.set("parameters/sm/crouch/blend_position", speed)
 
 
+func _process(_delta: float) -> void:
+	# a arma segue a frente do corpo, na horizontal, independente da pose da mão
+	if _gun_holder != null and model != null:
+		var fwd := model.global_transform.basis.z.normalized()
+		_gun_holder.global_basis = Basis.looking_at(-fwd, Vector3.UP)
+
+
 func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):
 		return n

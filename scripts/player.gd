@@ -25,7 +25,8 @@ const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito 
 const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
 const SIGHT_2X := 2                # índice da mira 2x em SIGHT_NAMES: usa a foto da mira (hud.gd)
 const SIGHT_4X := 3                # índice da mira 4x em SIGHT_NAMES: também usa a foto da mira
-const SIGHT_FOV := [70.0, 62.0, 38.6, 19.86, 12.0]   # campo de visão por ampliação: 2x (38,6°) e 4x (19,86°) exatos; 8x ainda aproximado
+const SIGHT_8X := 4                # índice da mira 8x em SIGHT_NAMES: também usa a foto (a da sniper)
+const SIGHT_FOV := [70.0, 62.0, 38.6, 19.86, 10.0]   # campo de visão por ampliação: 2x (38,6°), 4x (19,86°) e 8x (10°) exatos
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
 
 var weapons: Array = [
@@ -238,7 +239,7 @@ func on_button(id: String, down: bool) -> void:
 					_aim_t = 0.0
 					sprint_toggle = false
 					sprint_held = false
-					cam_rig.fov_target = SIGHT_FOV[sight_index]
+					cam_rig.fov_target = fov_da_camera()
 				else:
 					# mira já ligada: decide ao soltar (curto desliga, longo troca a ampliação)
 					_aim_holding = true
@@ -301,11 +302,17 @@ func on_fire_drag(rel: Vector2, dt: float) -> void:
 	cam_rig.look_xy(Vector2(rel.x, fy), st.deg_per_axis("sens_x", key), st.deg_per_axis("sens_y", key))
 
 
+## Campo de visão da câmera do jogador. Com foto (2x, 4x, 8x) fica em 70°: o zoom aparece só dentro da lente
+## (vista de zoom em hud.gd), e por fora da lente o jogo segue sem zoom.
+func fov_da_camera() -> float:
+	return 70.0 if sight_index >= SIGHT_2X else SIGHT_FOV[sight_index]
+
+
 ## Troca a ampliação da mira (sem mira: 0; depois 1x vermelho, 2x, 4x, 8x).
 func _cycle_sight() -> void:
 	sight_index = (sight_index + 1) % SIGHT_NAMES.size()
 	if aim_on:
-		cam_rig.fov_target = SIGHT_FOV[sight_index]
+		cam_rig.fov_target = fov_da_camera()
 	stats_changed.emit()
 
 

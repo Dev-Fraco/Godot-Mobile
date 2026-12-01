@@ -1,6 +1,6 @@
 extends SceneTree
-## Teste (headless): as miras 2x e 4x usam a foto (assets/hud/mira_2x.png e mira_4x.png), dão zoom exato
-## e cobrem a tela fora da lente; a tela do celular gira nos dois sentidos de paisagem.
+## Teste (headless): as miras 2x, 4x e 8x usam a foto (assets/hud/mira_2x/4x/8x.png). O zoom é exato e fica só
+## dentro da lente; por fora da lente o jogo aparece sem zoom. A tela do celular gira nos dois sentidos de paisagem.
 ## Rodar: godot --headless --path . -s res://tests/mira_foto_test.gd
 
 var _failed := 0
@@ -22,26 +22,30 @@ func _quadros(n: int) -> void:
 		await process_frame
 
 
-## Canal alfa da foto num ponto, medido a partir do centro da lente com ângulo e raio (pixels).
+## Canal alfa da foto num ponto a `raio` pixels do centro da lente, no ângulo `graus`.
 func _alfa_na_lente(img: Image, centro: Vector2, graus: float, raio: float) -> float:
 	var x := int(round(centro.x + raio * cos(deg_to_rad(graus))))
 	var y := int(round(centro.y + raio * sin(deg_to_rad(graus))))
 	return img.get_pixel(x, y).a
 
 
+func _nome_da_mira(ampliacao: int) -> String:
+	return "%dx" % [2, 4, 8][[Player.SIGHT_2X, Player.SIGHT_4X, Player.SIGHT_8X].find(ampliacao)]
+
+
 func _run() -> void:
 	await process_frame
 
-	# 1) zoom: a razão das tangentes em relação ao campo sem mira (70°) dá exatamente 2x e 4x
-	for par in [[Player.SIGHT_2X, 2.0, "2x"], [Player.SIGHT_4X, 4.0, "4x"]]:
+	# 1) zoom: a razão das tangentes em relação ao campo sem mira (70°) dá exatamente 2x, 4x e 8x
+	for par in [[Player.SIGHT_2X, 2.0], [Player.SIGHT_4X, 4.0], [Player.SIGHT_8X, 8.0]]:
 		var fov := Player.SIGHT_FOV[par[0]] as float
 		var zoom := tan(deg_to_rad(70.0) * 0.5) / tan(deg_to_rad(fov) * 0.5)
-		_check("zoom da mira %s é %.1f" % [par[2], par[1]], absf(zoom - par[1]) < 0.01, "zoom=%.3f" % zoom)
+		_check("zoom da mira %s é %.0f" % [_nome_da_mira(par[0]), par[1]], absf(zoom - par[1]) < 0.01, "zoom=%.3f" % zoom)
 
-	# 2) as fotos: existem, têm o tamanho certo, são opacas fora da lente e transparentes no vidro
+	# 2) as fotos: carregam, têm o tamanho da tabela, são transparentes por fora (o jogo aparece) e na lente
 	for ampliacao in Hud.MIRAS:
 		var m: Dictionary = Hud.MIRAS[ampliacao]
-		var nome := "%dx" % (2 if ampliacao == Player.SIGHT_2X else 4)
+		var nome := _nome_da_mira(ampliacao)
 		var tex := load(m["png"]) as Texture2D
 		_check("foto da mira %s carrega" % nome, tex != null, str(m["png"]))
 		if tex == null:
@@ -50,16 +54,17 @@ func _run() -> void:
 		var img := tex.get_image()
 		var c: Vector2 = m["centro"]
 		var r: float = m["raio"]
-		_check("foto %s: canto é opaco" % nome, img.get_pixel(10, 10).a > 0.99, "a=%.2f" % img.get_pixel(10, 10).a)
-		var dentro := _alfa_na_lente(img, c, 30.0, r - 25.0)
-		var fora := _alfa_na_lente(img, c, 30.0, r + 25.0)
-		_check("foto %s: vidro transparente, anel opaco" % nome, dentro < 0.05 and fora > 0.95,
-			"dentro=%.2f fora=%.2f" % [dentro, fora])
+		var canto := img.get_pixel(4, 4).a
+		_check("foto %s: fora da lente é transparente (o jogo aparece)" % nome, canto < 0.05, "a=%.2f" % canto)
+		var vidro := _alfa_na_lente(img, c, 30.0, r - 25.0)
+		_check("foto %s: vidro da lente transparente (o zoom aparece)" % nome, vidro < 0.05, "a=%.2f" % vidro)
+		var anel := _alfa_na_lente(img, c, 30.0, r + 25.0)
+		_check("foto %s: anel da lente opaco" % nome, anel > 0.95, "a=%.2f" % anel)
 
 	# 3) layout: a base da mira encaixa na borda de baixo, o centro da lente cai no centro da tela, e a lente cabe na foto
 	for ampliacao in Hud.MIRAS:
 		var m: Dictionary = Hud.MIRAS[ampliacao]
-		var nome := "%dx" % (2 if ampliacao == Player.SIGHT_2X else 4)
+		var nome := _nome_da_mira(ampliacao)
 		for tela in [Vector2(2340, 1080), Vector2(1152, 648), Vector2(1920, 1080)]:
 			var rect := Hud.mira_layout(tela, m["tam"], m["centro"])
 			var s := rect.size.x / (m["tam"] as Vector2).x
@@ -72,7 +77,7 @@ func _run() -> void:
 				centro.x - raio > rect.position.x and centro.x + raio < rect.end.x
 				and centro.y - raio > rect.position.y and centro.y + raio < rect.end.y)
 
-	# 4) no jogo: a foto aparece só mirando na 2x ou na 4x
+	# 4) no jogo: a foto aparece só mirando com 2x, 4x ou 8x; a câmera do jogador fica sem zoom e a vista de zoom acompanha
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -89,20 +94,24 @@ func _run() -> void:
 		quit(1)
 		return
 	_check("sem mirar: sem foto", hud.mira_com_foto() < 0)
-	jogador.aim_on = true
-	jogador._aim_t = 0.0
-	jogador.sight_index = Player.SIGHT_2X
-	jogador.cam_rig.fov_target = Player.SIGHT_FOV[Player.SIGHT_2X]
-	await _quadros(12)
-	_check("mirando na 2x: foto da 2x", hud.mira_com_foto() == Player.SIGHT_2X, "primeira_pessoa=%s" % str(jogador.cam_rig.first_person))
-	jogador.sight_index = Player.SIGHT_4X
-	jogador.cam_rig.fov_target = Player.SIGHT_FOV[Player.SIGHT_4X]
-	await _quadros(12)
-	_check("mirando na 4x: foto da 4x", hud.mira_com_foto() == Player.SIGHT_4X)
-	jogador.sight_index = 4    # 8x: ainda sem foto
+	for sight in [Player.SIGHT_2X, Player.SIGHT_4X, Player.SIGHT_8X]:
+		jogador.aim_on = true
+		jogador._aim_t = 0.0
+		jogador.sight_index = sight
+		jogador.cam_rig.fov_target = jogador.fov_da_camera()
+		await _quadros(60)
+		var nome := _nome_da_mira(sight)
+		_check("mirando na %s: foto aparece" % nome, hud.mira_com_foto() == sight, "primeira_pessoa=%s" % str(jogador.cam_rig.first_person))
+		_check("mirando na %s: câmera do jogador sem zoom (70°)" % nome, absf(jogador.cam_rig.fov_target - 70.0) < 0.01)
+		_check("mirando na %s: vista de zoom no campo da ampliação" % nome,
+			absf(hud._cam_zoom.fov - Player.SIGHT_FOV[sight]) < 0.2, "fov=%.2f" % hud._cam_zoom.fov)
+		_check("mirando na %s: vista de zoom na mesma posição da câmera" % nome,
+			hud._cam_zoom.global_transform.origin.distance_to(jogador.cam_rig.camera.global_transform.origin) < 0.01)
+	jogador.sight_index = 1    # ponto vermelho: sem foto, zoom antigo
+	jogador.cam_rig.fov_target = jogador.fov_da_camera()
 	await _quadros(3)
-	_check("mirando na 8x: sem foto (continua a mira desenhada)", hud.mira_com_foto() < 0)
-	jogador.sight_index = Player.SIGHT_4X
+	_check("ponto vermelho: sem foto", hud.mira_com_foto() < 0)
+	jogador.sight_index = Player.SIGHT_8X
 	jogador.aim_on = false
 	await _quadros(3)
 	_check("sem mirar: sem foto", hud.mira_com_foto() < 0)

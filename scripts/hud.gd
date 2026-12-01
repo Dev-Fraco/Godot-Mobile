@@ -15,10 +15,14 @@ const ART_DIR := "res://assets/hud/"   # arte dos botões (um PNG por id; sem PN
 ## Fotos das miras com zoom, pela ampliação (índice em Player.SIGHT_NAMES): arquivo, tamanho da foto em pixels,
 ## centro da lente na foto (retículo = onde a bala vai) e raio médio da lente, em pixels da foto.
 const MIRAS := {
-	2: {"png": "res://assets/hud/mira_2x.png", "tam": Vector2(1536, 1024), "centro": Vector2(768.0, 456.4), "raio": 317.4},   # 2x
-	3: {"png": "res://assets/hud/mira_4x.png", "tam": Vector2(1312, 1199), "centro": Vector2(656.0, 572.0), "raio": 360.2},   # 4x
+	2: {"png": "res://assets/hud/mira_2x.png", "tam": Vector2(1536, 1024), "centro": Vector2(768.0, 456.4), "raio": 330.0},   # 2x
+	3: {"png": "res://assets/hud/mira_4x.png", "tam": Vector2(1312, 1199), "centro": Vector2(656.0, 572.0), "raio": 372.0},   # 4x
+	4: {"png": "res://assets/hud/mira_8x.png", "tam": Vector2(1536, 1024), "centro": Vector2(765.0, 438.0), "raio": 340.0},   # 8x (sniper)
 }
 var _texturas_mira := {}
+var _vista_zoom: SubViewport   # vista do mundo com o zoom da mira com foto (ativa só mirando com foto)
+var _cam_zoom: Camera3D        # câmera dessa vista: copia a câmera do jogador, com o campo de visão da ampliação
+var _zoom_fov := 70.0          # campo de visão suavizado da câmera de zoom
 # id, x, y (frações da largura/altura), raio (fração da altura), rótulo
 # Layout de referência: ícones superiores, armas à direita, coluna da esquerda, mirar/pular/agachar/deitar à direita, atirar embaixo.
 # Os rótulos são textos próprios; os ícones da imagem não são usados.
@@ -77,6 +81,13 @@ var bloqueado := false     # painel por cima do HUD (arsenal) aberto: ignora toq
 
 func _ready() -> void:
 	_load_layout()
+	process_priority = 100         # depois da câmera do jogador (que se move no processo), para a vista de zoom acompanhar
+	_vista_zoom = SubViewport.new()
+	_vista_zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_vista_zoom)
+	_cam_zoom = Camera3D.new()
+	_cam_zoom.current = true
+	_vista_zoom.add_child(_cam_zoom)
 
 
 func set_squad(list: Array) -> void:
@@ -117,6 +128,7 @@ func _process(delta: float) -> void:
 	for p in _popups:
 		p["t"] = float(p["t"]) + delta
 	_popups = _popups.filter(func(p: Dictionary) -> bool: return float(p["t"]) < 0.9)
+	_atualiza_zoom(delta)
 	queue_redraw()
 
 
@@ -462,23 +474,51 @@ static func mira_raio_tela(tela: Vector2, tam: Vector2, centro: Vector2, raio: f
 	return raio * tela.y / (2.0 * (tam.y - centro.y))
 
 
-## Mira com foto: a foto cobre a tela. Dentro da lente aparece o jogo, ampliado; fora dela tudo é preto,
-## então nada do cenário aparece embaixo da mira. Os botões continuam por cima (são desenhados depois).
+## Mira com foto: o zoom aparece só dentro da lente (um disco com a vista de zoom, por baixo da foto). A foto
+## é transparente fora da lente, então por fora da lente o jogo aparece sem zoom. Os botões vêm depois, por cima.
 func _draw_foto_mira(size: Vector2, ampliacao: int) -> void:
 	var m: Dictionary = MIRAS[ampliacao]
+	var tam: Vector2 = m["tam"]
+	var centro: Vector2 = m["centro"]
+	var meio := size * 0.5
+	var raio := mira_raio_tela(size, tam, centro, float(m["raio"]))
+	# a vista de zoom é um quadrado da altura da tela, centrado: o disco recorta o centro dele
+	var origem_zoom := Vector2(meio.x - size.y * 0.5, 0.0)
+	var pontos := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var cores := PackedColorArray()
+	for i in 96:
+		var a := TAU * float(i) / 96.0
+		var p := meio + Vector2(cos(a), sin(a)) * raio
+		pontos.append(p)
+		uvs.append((p - origem_zoom) / size.y)
+		cores.append(Color.WHITE)
+	draw_polygon(pontos, cores, uvs, _vista_zoom.get_texture())
 	var tex := _textura_mira(ampliacao)
 	if tex == null:
-		_draw_scope(size * 0.5, size)      # sem a foto, desenha a mira antiga
+		_draw_scope(meio, size)            # sem a foto, desenha a mira antiga
 		return
-	var r := mira_layout(size, m["tam"], m["centro"])
-	# faixas pretas à esquerda, à direita e acima da foto (a borda de baixo da foto já é a borda da tela)
-	if r.position.x > 0.0:
-		draw_rect(Rect2(0.0, 0.0, r.position.x, size.y), Color.BLACK)
-	if r.end.x < size.x:
-		draw_rect(Rect2(r.end.x, 0.0, size.x - r.end.x, size.y), Color.BLACK)
-	if r.position.y > 0.0:
-		draw_rect(Rect2(r.position.x, 0.0, r.size.x, r.position.y), Color.BLACK)
-	draw_texture_rect(tex, r, false)
+	draw_texture_rect(tex, mira_layout(size, tam, centro), false)
+
+
+## Vista de zoom (só mirando com foto): a câmera de zoom fica na mesma posição e direção da câmera do jogador,
+## com o campo de visão da ampliação. A câmera do jogador fica sem zoom: o zoom só aparece dentro da lente.
+func _atualiza_zoom(delta: float) -> void:
+	var foto := mira_com_foto()
+	if foto < 0 or player == null or player.cam_rig == null or player.cam_rig.camera == null:
+		_vista_zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	var cam := player.cam_rig.camera
+	var lado := maxi(64, int(round(get_viewport_rect().size.y * 0.75)))
+	if _vista_zoom.size != Vector2i(lado, lado):
+		_vista_zoom.size = Vector2i(lado, lado)
+	_vista_zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_cam_zoom.global_transform = cam.global_transform
+	_cam_zoom.cull_mask = cam.cull_mask
+	_cam_zoom.near = cam.near
+	_cam_zoom.far = cam.far
+	_zoom_fov = lerpf(_zoom_fov, Player.SIGHT_FOV[foto], clampf(delta * 12.0, 0.0, 1.0))
+	_cam_zoom.fov = _zoom_fov
 
 
 ## Textura da foto de cada ampliação (carregada uma vez); null se o arquivo não existe.

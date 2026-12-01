@@ -22,9 +22,9 @@ const BUTTONS := [
 	["ping", 0.531, 0.212, 0.048, "PING"],
 	["pet", 0.599, 0.212, 0.048, "PET"],
 	["emoji", 0.667, 0.212, 0.048, "EMOJI"],
-	["arma1", 0.758, 0.287, 0.062, "RIFLE"],
-	["arma2", 0.863, 0.287, 0.062, "PISTOLA"],
-	["arma3", 0.948, 0.287, 0.062, "PUNHO"],
+	["arma1", 0.768, 0.278, 0.05, "RIFLE"],
+	["arma2", 0.853, 0.278, 0.05, "PISTOLA"],
+	["arma3", 0.937, 0.278, 0.05, "PUNHO"],
 	["mochila", 0.053, 0.452, 0.077, "MOCHILA"],
 	["medkit", 0.053, 0.616, 0.074, "KIT"],
 	["granada", 0.048, 0.781, 0.069, "GRANADA"],
@@ -232,7 +232,8 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 	for b in BUTTONS:
 		if not _button_visible(b[0]):
 			continue
-		if pos.distance_to(_center(b[0], size)) <= _radius(b[0], size):
+		var hit := _slot_rect(b[0], size).has_point(pos) if b[0].begins_with("arma") else pos.distance_to(_center(b[0], size)) <= _radius(b[0], size)
+		if hit:
 			if b[0] == "config":
 				config_requested.emit()
 				return
@@ -329,6 +330,8 @@ func _draw() -> void:
 		var a := _alpha(id)
 		if not _button_visible(id):
 			continue
+		if id.begins_with("arma"):
+			continue                  # os slots de arma fazem parte da imagem do painel (desenhada em _draw_weapon_panel)
 		var selected := player != null and id.begins_with("arma") and int(id.substr(4)) - 1 == player.weapon_index
 		var pressed: bool = _pointer_button.values().has(id) or selected
 		var tex := _art_tex(id)
@@ -494,29 +497,30 @@ func _draw_compass(size: Vector2, font: Font) -> void:
 	draw_line(Vector2(cx, cy - 26), Vector2(cx + 7, cy - 36), Color(1, 0.85, 0.3), 3.0)
 
 
-## Painel da arma (canto superior direito), com a arte da imagem de referência: a silhueta da arma na mão,
-## a munição e a barra do pente. Os números e a barra são desenhados pelo jogo, então acompanham a munição real.
+## Painel das armas (canto superior direito): a imagem de referência inteira, sem alterações.
+## Os slots de arma tocam nos retângulos das caixas da imagem (ver _slot_rect).
 func _draw_weapon_panel(size: Vector2, font: Font) -> void:
+	var tex := _art_tex("hud_armas")
+	if tex != null:
+		draw_texture_rect(tex, _weapon_block(size), false)
+
+
+## Retângulo do bloco de armas na tela (canto superior direito); a altura segue a proporção da imagem (1774x887).
+func _weapon_block(size: Vector2) -> Rect2:
 	var w := size.x * 0.278
-	var h := w / 2.62                           # proporção do painel na arte
-	var r := Rect2(size.x * 0.712, size.y * 0.042, w, h)
-	var bg := _art_tex("painel_arma")
-	if bg != null:
-		draw_texture_rect(bg, r, false)
-	else:
-		draw_rect(r, Color(0.08, 0.07, 0.06, 0.8))
-		draw_rect(r, Color(1, 0.7, 0.2, 0.9), false, 3.0)
-	var sprite := _art_tex("arma_rifle_sprite") if player.weapon_index == 0 else _art_tex("arma_pistola_sprite")
-	if sprite != null:
-		_draw_fit(sprite, Rect2(r.position + Vector2(w * 0.27, h * 0.12), Vector2(w * 0.68, h * 0.62)))
-	var wp := player.weapon as WeaponConfig
-	var am: Array = player.ammo_of(player.weapon_index)
-	var txt := "RECARREGANDO" if player.reloading else "%d/%d" % [int(am[0]), int(am[1])]
-	draw_string(font, r.position + Vector2(w * 0.078, h * 0.70), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.36), Color.WHITE)
-	var frac := clampf(float(am[0]) / float(maxi(1, wp.magazine)), 0.0, 1.0)
-	var bar := Rect2(r.position.x + w * 0.082, r.position.y + h * 0.765, w * 0.846, h * 0.055)
-	draw_rect(bar, Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Color(1.0, 0.78, 0.15))
+	return Rect2(size.x * 0.712, size.y * 0.042, w, w * 887.0 / 1774.0)
+
+
+## Caixa de cada slot de arma (RIFLE, PISTOLA, PUNHO) na tela, pelas coordenadas da imagem.
+func _slot_rect(id: String, size: Vector2) -> Rect2:
+	var blk := _weapon_block(size)
+	var boxes := {
+		"arma1": Rect2(0.048, 0.61, 0.307, 0.36),
+		"arma2": Rect2(0.364, 0.61, 0.290, 0.36),
+		"arma3": Rect2(0.662, 0.61, 0.296, 0.36),
+	}
+	var f: Rect2 = boxes.get(id, Rect2())
+	return Rect2(blk.position + Vector2(f.position.x * blk.size.x, f.position.y * blk.size.y), Vector2(f.size.x * blk.size.x, f.size.y * blk.size.y))
 
 
 ## Desenha a textura inteira dentro da caixa, mantendo a proporção e centralizada.

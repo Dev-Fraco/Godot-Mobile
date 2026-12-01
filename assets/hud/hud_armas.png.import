@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b040g4op5wvv1"
-path="res://.godot/imported/painel_arma.png-b197024536bf5aa56069f0a9dab6a304.ctex"
+uid="uid://dpcvju8uos7d3"
+path="res://.godot/imported/hud_armas.png-6585c454ba44e9766c63f2effeefa7d6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hud/painel_arma.png"
-dest_files=["res://.godot/imported/painel_arma.png-b197024536bf5aa56069f0a9dab6a304.ctex"]
+source_file="res://assets/hud/hud_armas.png"
+dest_files=["res://.godot/imported/hud_armas.png-6585c454ba44e9766c63f2effeefa7d6.ctex"]
 
 [params]
 

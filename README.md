@@ -35,6 +35,7 @@ No computador, com o Godot 4.3:
 - `godot --headless --path . -s res://tests/ally_test.gd` checa o aliado: ponto de seguir, escolha de alvo, tiro com intervalo, visão bloqueada por parede e seguir o jogador.
 - `godot --headless --path . -s res://tests/enemy_test.gd` checa o inimigo que revida: atraso inicial, intervalo entre tiros, visão bloqueada, alcance, abatido e armadura.
 - `godot --headless --path . -s res://tests/character_test.gd` checa os modelos Superhero (CC0): carregam com esqueleto e malhas. Ainda sem animações: o glTF enviado não tem clipes.
+- `godot --headless --path . -s res://tests/anim_test.gd` checa o personagem animado: clipes da Universal Animation Library (CC0), estados parado, correndo, agachado, no ar e caído, e a camada de mira só na parte de cima.
 - `xvfb-run -a godot --path . --rendering-method gl_compatibility -s res://tests/shot_test.gd` salva capturas do personagem parado, correndo, pulando e agachado.
 
 ## Regras do repositório

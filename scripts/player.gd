@@ -70,7 +70,7 @@ var gel_walls: Array = []
 var _col: CollisionShape3D
 var _shape: CapsuleShape3D
 var _mesh: MeshInstance3D
-var _humanoid: Humanoid
+var _anim: AnimCharacter
 
 
 func _ready() -> void:
@@ -86,8 +86,8 @@ func _ready() -> void:
 	_mesh = MeshInstance3D.new()
 	_mesh.visible = false
 	add_child(_mesh)
-	_humanoid = Humanoid.new()
-	add_child(_humanoid)
+	_anim = AnimCharacter.new()
+	add_child(_anim)
 	set_posture(0)
 	cam_rig = CameraRig.new()
 	add_child(cam_rig)
@@ -236,9 +236,7 @@ func current_sens_key() -> String:
 func _update_visual(delta: float, sprinting: bool) -> void:
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	var aiming := 1.0 if (aim_on or fire_held) else 0.0
-	var carry := 1.0 if (sprinting and aiming == 0.0) else 0.0
-	_humanoid.update_pose(delta, hspeed, 1.0 if sprinting else 0.0, 0.0 if is_on_floor() else 1.0,
-		1.0 if posture_state == 1 else 0.0, aiming, carry, cam_rig.pitch)
+	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, posture_state == 2)
 
 
 func _aim_assist(delta: float) -> void:
@@ -333,8 +331,6 @@ func _knock() -> void:
 	knocked = true
 	_knock_t = KNOCK_TIME
 	set_posture(2)
-	if _humanoid != null:
-		_humanoid.set_prone(true)
 
 
 ## Avança o tempo de nocaute; ao acabar, reaparece com a vida cheia no ponto de partida.
@@ -413,8 +409,6 @@ func set_posture(s: int) -> void:
 	_shape.height = h
 	var center := Vector3(0.0, 0.35, 0.0) if s == 2 else Vector3(0.0, h * 0.5, 0.0)
 	_col.position = center
-	if _humanoid != null:
-		_humanoid.set_prone(s == 2)
 
 
 func _update_medkit(delta: float) -> void:

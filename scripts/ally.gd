@@ -18,7 +18,7 @@ var hp := MAX_HP
 var player: Node3D
 var aim_target: Target                             # alvo atual; null se não há alvo à vista
 
-var _human: Humanoid
+var _human: AnimCharacter
 var _fire_cd := 0.0
 var _speed := 0.0
 var _facing := 0.0
@@ -26,7 +26,7 @@ var _last_move := Vector3.ZERO
 
 
 func _ready() -> void:
-	_human = Humanoid.new()
+	_human = AnimCharacter.new()
 	add_child(_human)
 	add_to_group("allies")
 
@@ -73,7 +73,7 @@ func _physics_process(delta: float) -> void:
 	if face_dir.length_squared() > 0.0001:
 		_facing = lerp_angle(_facing, atan2(-face_dir.x, -face_dir.z), clampf(delta * 10.0, 0.0, 1.0))
 	rotation.y = _facing
-	_human.update_pose(delta, _speed, 0.0, 0.0, 0.0, 1.0 if aim_target != null else 0.0, 0.5, 0.0)
+	_human.update(_speed, false, false, 1.0 if aim_target != null else 0.0, false)
 
 
 

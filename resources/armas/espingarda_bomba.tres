@@ -7,13 +7,22 @@
 [resource]
 script = ExtResource("1")
 weapon_name = "Pump Shotgun"
-damage = 55.0
-fire_interval = 0.85
-magazine = 6
+damage = 20.0
+fire_interval = 0.5
+magazine = 5
 reserve = 30
 is_pistol = false
+dano_cabeca = 45.0
+dano_cabeca_max = 60.0
+dano_membros = 20.0
 head_multiplier = 2.5
 torso_multiplier = 1.0
 limb_multiplier = 0.75
+projeteis = 6
+dispersao_graus = 1.5
+atraso_inicial = 0.0
+tempo_recarga = 2.0
+recarga_apos_cada_tiro = false
+sai_da_mira_na_recarga = false
 model = ExtResource("2")
 icon = ExtResource("3")

@@ -7,13 +7,22 @@
 [resource]
 script = ExtResource("1")
 weapon_name = "Desert Eagle"
-damage = 22.0
-fire_interval = 0.2
-magazine = 15
+damage = 60.0
+fire_interval = 0.8
+magazine = 7
 reserve = 60
 is_pistol = true
+dano_cabeca = 220.0
+dano_cabeca_max = -1.0
+dano_membros = 60.0
 head_multiplier = 2.5
 torso_multiplier = 1.0
 limb_multiplier = 0.75
+projeteis = 1
+dispersao_graus = 0.0
+atraso_inicial = 0.0
+tempo_recarga = 2.0
+recarga_apos_cada_tiro = false
+sai_da_mira_na_recarga = false
 model = ExtResource("2")
 icon = ExtResource("3")

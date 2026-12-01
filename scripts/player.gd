@@ -18,7 +18,6 @@ const KNOCK_TIME := 12.0          # tempo nocauteado antes de reaparecer (sem al
 const SPAWN := Vector3(0.0, 0.0, 12.0)
 const INHALE_HEAL := 20.0
 const MEDKIT_HEAL := 75.0
-const RELOAD_S := 2.0
 const INFINITE_AMMO := true         # munição infinita: o tiro não gasta o pente nem a reserva
 const ASSIST_CONE := 0.0436332   # 2,5 graus: cone do travamento magnético
 const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
@@ -67,6 +66,7 @@ var _aim_hold_t := 0.0
 var _aim_cycled := false     # o toque longo desta pressão já trocou a ampliação
 var _aim_t := 0.0             # tempo mirando (primeira pessoa só depois de 0,1 s)
 var fire_held := false
+var _gatilho_t := 0.0         # segundos desde que o gatilho foi apertado (atraso inicial da arma)
 var medkit_held := false
 var medkit_t := 0.0
 var jump_pending := false
@@ -191,6 +191,7 @@ func _physics_process(delta: float) -> void:
 	_update_visual(delta, sprinting)
 	_aim_assist(delta)
 	if fire_held:
+		_gatilho_t += delta
 		_try_fire()
 	stats_changed.emit()
 
@@ -203,6 +204,8 @@ func on_button(id: String, down: bool) -> void:
 			if down and muralha_ghost != null:
 				_confirm_muralha()        # na prévia, atirar confirma a implantação (sem tiro)
 			else:
+				if down:
+					_gatilho_t = 0.0
 				fire_held = down
 		"sprint":
 			if down:
@@ -325,6 +328,9 @@ func _update_visual(delta: float, sprinting: bool) -> void:
 	var aiming := 1.0 if (aim_on or fire_held) else 0.0
 	_aim_t = _aim_t + delta if aim_on else 0.0
 	cam_rig.first_person = aim_on and _aim_t >= 0.1
+	# tronco acompanha a mira vertical: o pitch da câmera é negativo para cima, então a elevação é o oposto
+	_anim.definir_elevacao(-rad_to_deg(cam_rig.pitch))
+	_anim.definir_inclinacao_ativa(posture_state != 2 and not knocked)
 	_anim.visible = not cam_rig.first_person
 	_anim.update(hspeed, not is_on_floor(), posture_state == 1, aiming, knocked, posture_state == 2, _recuando)
 
@@ -361,9 +367,9 @@ func _aim_assist(delta: float) -> void:
 
 
 func _try_fire() -> void:
-	if fire_cd > 0.0 or reloading:
+	if fire_cd > 0.0 or reloading or _gatilho_t < weapon.atraso_inicial:
 		return
-	if mag <= 0:
+	if mag <= 0 and not weapon.recarga_apos_cada_tiro:
 		start_reload()
 		return
 	fire_cd = weapon.fire_interval
@@ -373,13 +379,28 @@ func _try_fire() -> void:
 		if mag == 0 and reserve > 0:
 			start_reload()          # recarga automática ao esvaziar o pente
 	stats_changed.emit()
+	if weapon.recarga_apos_cada_tiro:
+		_iniciar_recarga_forcada()
+	_disparar()
+
+
+## Uma rodada: cada projétil é um raio independente. Bala única = 1 raio; espingarda = vários dentro do cone.
+func _disparar() -> void:
 	var cam := cam_rig.camera
-	var from := cam.global_position
-	var to := from + (-cam.global_transform.basis.z) * RANGE
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4 | 8 | 16)
+	var origem := cam.global_position
+	var frente := -cam.global_transform.basis.z
+	for i in maxi(1, weapon.projeteis):
+		var dir := frente
+		if weapon.dispersao_graus > 0.0:
+			dir = direcao_espalhada(frente, cam.global_transform.basis, weapon.dispersao_graus)
+		_projetil(origem, origem + dir * RANGE, cam)
+
+
+func _projetil(origem: Vector3, ate: Vector3, cam: Camera3D) -> void:
+	var q := PhysicsRayQueryParameters3D.create(origem, ate, 1 | 4 | 8 | 16)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	Tracer.spawn(get_parent(), _anim.muzzle_position(), to if hit.is_empty() else hit.position)
+	Tracer.spawn(get_parent(), _anim.muzzle_position(), ate if hit.is_empty() else hit.position)
 	if hit.is_empty():
 		return
 	var col := hit.collider as CollisionObject3D
@@ -398,14 +419,29 @@ func _try_fire() -> void:
 	if col.has_meta("target"):
 		var tgt := col.get_meta("target") as Target
 		var region: String = col.get_meta("region")
-		var mult := weapon.torso_multiplier
-		if region == "head":
-			mult = weapon.head_multiplier
-		elif region == "limb":
-			mult = weapon.limb_multiplier
-		var dmg := weapon.damage * mult
+		var dmg := dano_da_regiao(region)
 		tgt.take_damage(dmg)
 		damage_popup.emit(cam.unproject_position(hit.position), str(int(round(dmg))), region == "head")
+
+
+## Direção de um projétil dentro do cone de abertura 'graus' (meio-ângulo): sorteio uniforme sobre o disco,
+## para o padrão de impactos ficar redondo e não concentrado no centro. A mira é o eixo do cone.
+static func direcao_espalhada(frente: Vector3, base: Basis, graus: float) -> Vector3:
+	var raio := tan(deg_to_rad(graus)) * sqrt(randf())
+	var ang := randf() * TAU
+	return (frente + base.x * (raio * cos(ang)) + base.y * (raio * sin(ang))).normalized()
+
+
+## Dano de um projétil numa região. Cabeça pode sortear entre dano_cabeca e dano_cabeca_max.
+func dano_da_regiao(region: String) -> float:
+	if region == "head":
+		var cab := weapon.dano_cabeca if weapon.dano_cabeca > 0.0 else weapon.damage * weapon.head_multiplier
+		if weapon.dano_cabeca_max > cab:
+			return randf_range(cab, weapon.dano_cabeca_max)
+		return cab
+	if region == "limb":
+		return weapon.dano_membros if weapon.dano_membros > 0.0 else weapon.damage * weapon.limb_multiplier
+	return weapon.damage * weapon.torso_multiplier
 
 
 ## Dano recebido. Capacete reduz o dano na cabeça e colete reduz o dano no corpo, até a durabilidade acabar.
@@ -527,7 +563,19 @@ func start_reload() -> void:
 	if reloading or reserve <= 0 or mag >= weapon.magazine:
 		return
 	reloading = true
-	reload_left = RELOAD_S
+	reload_left = weapon.tempo_recarga
+
+
+## Recarga que começa logo depois do tiro (sniper de ferrolho). Se a arma sai da mira, a câmera volta ao normal.
+func _iniciar_recarga_forcada() -> void:
+	reloading = true
+	reload_left = weapon.tempo_recarga
+	if weapon.sai_da_mira_na_recarga:
+		aim_on = false
+		_aim_holding = false
+		_aim_cycled = false
+		_aim_t = 0.0
+		cam_rig.fov_target = 70.0
 
 
 func _finish_reload() -> void:

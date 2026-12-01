@@ -79,7 +79,7 @@ func _run() -> void:
 	var rifle_mag := player.mag
 	player.swap_weapon()
 	_check("troca para a pistola", player.weapon.weapon_name == "Magnum", player.weapon.weapon_name)
-	_check("pistola com pente próprio (12)", player.mag == 12, "pente=%d" % player.mag)
+	_check("pistola com pente próprio (6, da Magnum)", player.mag == 6, "pente=%d" % player.mag)
 	player.swap_weapon()
 	_check("troca de volta ao rifle, com o pente guardado", player.mag == rifle_mag, "pente=%d" % player.mag)
 

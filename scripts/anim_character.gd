@@ -30,6 +30,8 @@ var _playback: AnimationNodeStateMachinePlayback
 var _state := ""
 var _gun: BoneAttachment3D
 var _gun_holder: Node3D
+var _torso: TorsoPitch    # inclinação do tronco para cima/baixo (aplicada depois das animações)
+var _skel: Skeleton3D     # esqueleto onde a inclinação é escrita
 var _muzzle_local := Vector3.ZERO   # ponta do cano no eixo local do suporte da arma
 
 
@@ -39,6 +41,11 @@ func _ready() -> void:
 	add_child(model)
 	_bind_skin()
 	ShaderFX.ativar_realce(model)
+	# tronco: a inclinação é escrita no esqueleto a cada quadro, depois que a animação já pôs a pose (ver _process)
+	_skel = _find(model, "Skeleton3D") as Skeleton3D
+	if _skel != null:
+		_torso = TorsoPitch.new()
+		add_child(_torso)
 	anim_player = AnimationPlayer.new()
 	model.add_child(anim_player)
 	anim_player.add_animation_library("", _load_clips())
@@ -115,6 +122,8 @@ func _build_tree() -> void:
 	root.connect_node("output", 0, "aim")
 
 	tree = AnimationTree.new()
+	# a animação roda na física (sempre antes do processo de quadro, onde a inclinação é aplicada por cima)
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 	add_child(tree)
 	tree.tree_root = root
 	tree.anim_player = tree.get_path_to(anim_player)
@@ -185,11 +194,28 @@ func stand_now() -> void:
 	model.position.y = 0.0
 
 
-func _process(_delta: float) -> void:
-	# a arma segue a frente do corpo, na horizontal, independente da pose da mão
+func _process(delta: float) -> void:
+	# 1) a inclinação do tronco, somada por cima da pose que a animação acabou de escrever na física
+	if _torso != null:
+		_torso.aplicar(_skel, delta)
+	# 2) a arma aponta para onde o tronco aponta: a frente do corpo, inclinada pela elevação atual da coluna
 	if _gun_holder != null and model != null:
 		var fwd := model.global_transform.basis.z.normalized()
-		_gun_holder.global_basis = Basis.looking_at(-fwd, Vector3.UP)
+		var ang := _torso.elevacao_atual() if _torso != null else 0.0
+		var dir := fwd * cos(ang) + Vector3.UP * sin(ang)
+		_gun_holder.global_basis = Basis.looking_at(-dir, Vector3.UP)
+
+
+## Elevação do tronco em graus (positivo = olhar para cima). O TorsoPitch limita (-60 a +75) e suaviza.
+func definir_elevacao(graus: float) -> void:
+	if _torso != null:
+		_torso.definir_elevacao(graus)
+
+
+## Liga ou desliga a inclinação do tronco (desligada em deitado e nocauteado).
+func definir_inclinacao_ativa(on: bool) -> void:
+	if _torso != null:
+		_torso.definir_ativo(on)
 
 
 func _find(n: Node, cls: String) -> Node:

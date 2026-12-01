@@ -102,8 +102,23 @@ func _mostrar(cfg: WeaponConfig) -> void:
 	_icone.texture = cfg.icon
 	_nome.text = cfg.weapon_name
 	var tipo := "pistola (slot 2)" if cfg.is_pistol else "arma longa (slot 1)"
-	_dados.text = "Dano por tiro: %d\nCadência: %.1f tiros/s\nPente: %d   Reserva: %d\nTipo: %s" % [
-		int(cfg.damage), 1.0 / cfg.fire_interval, cfg.magazine, cfg.reserve, tipo]
+	var cabeca := str(int(cfg.dano_cabeca))
+	if cfg.dano_cabeca_max > cfg.dano_cabeca:
+		cabeca = "%d a %d" % [int(cfg.dano_cabeca), int(cfg.dano_cabeca_max)]
+	var linhas := PackedStringArray()
+	linhas.append("Dano corpo: %d   cabeça: %s   membros: %d" % [int(cfg.damage), cabeca, int(cfg.dano_membros)])
+	if cfg.projeteis > 1:
+		linhas.append("Projéteis por tiro: %d (dispersão %.1f°)" % [cfg.projeteis, cfg.dispersao_graus])
+	linhas.append("Cadência: %.2f s entre tiros" % cfg.fire_interval)
+	if cfg.atraso_inicial > 0.0:
+		linhas.append("Atraso do 1º tiro: %.1f s" % cfg.atraso_inicial)
+	linhas.append("Pente: %d   Reserva: %d" % [cfg.magazine, cfg.reserve])
+	if cfg.recarga_apos_cada_tiro:
+		linhas.append("Recarga após cada tiro: %.1f s" % cfg.tempo_recarga)
+	else:
+		linhas.append("Recarga: %.1f s" % cfg.tempo_recarga)
+	linhas.append("Tipo: %s" % tipo)
+	_dados.text = "\n".join(linhas)
 
 
 func _escolher() -> void:

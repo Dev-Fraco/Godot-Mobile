@@ -78,10 +78,10 @@ func _run() -> void:
 	var completa := armas[1] as WeaponConfig     # Desert Eagle
 	jogador.equipar(batalha)
 	_check("rifle equipado na mão e no slot 1", jogador.weapon.weapon_name == "Scar" and jogador.weapons[0].weapon_name == "Scar")
-	_check("rifle entra com pente e reserva cheios", jogador.mag == 20 and jogador.reserve == 100, "%d/%d" % [jogador.mag, jogador.reserve])
+	_check("rifle entra com pente e reserva cheios", jogador.mag == 32 and jogador.reserve == 100, "%d/%d" % [jogador.mag, jogador.reserve])
 	jogador.equipar(completa)
 	_check("pistola equipada na mão e no slot 2", jogador.weapon_index == 1 and jogador.weapons[1].weapon_name == "Desert Eagle")
-	_check("munição do rifle guardada ao trocar", jogador.ammo_of(0) == [20, 100], str(jogador.ammo_of(0)))
+	_check("munição do rifle guardada ao trocar", jogador.ammo_of(0) == [32, 100], str(jogador.ammo_of(0)))
 
 	# mira no peito do bot, 6 m à frente: a câmera (no ombro) precisa ficar alinhada com o bot
 	var bot_pos := bot.global_position
@@ -113,9 +113,11 @@ func _run() -> void:
 		var acertos_antes := bot.hits_taken
 		jogador.fire_cd = 0.0
 		jogador.reloading = false
+		jogador._gatilho_t = 10.0      # gatilho apertado há tempo (passa o atraso inicial da Magnum)
 		jogador._try_fire()
 		_check("%s: atira" % cfg.weapon_name, jogador.shots_fired == antes_tiros + 1)
-		_check("%s: acerta o bot" % cfg.weapon_name, bot.hits_taken == acertos_antes + 1, "acertos=%d" % bot.hits_taken)
+		# espingarda solta vários projéteis: basta acertar pelo menos um
+		_check("%s: acerta o bot" % cfg.weapon_name, bot.hits_taken >= acertos_antes + 1, "acertos=%d" % bot.hits_taken)
 
 	# painel do arsenal: lista as dez armas e equipa a escolhida
 	var painel := ArsenalPainel.new()

@@ -9,10 +9,26 @@ extends Resource
 @export var reserve := 120
 ## Pistolas vão para o slot secundário; as demais (rifles, SMGs, espingardas, snipers) para o slot principal.
 @export var is_pistol := false
-## Multiplicadores por região (cabeça, torso, membros).
+## Dano por região. Se dano_cabeca / dano_membros forem maiores que zero, valem como valor absoluto; senão
+## usa-se o multiplicador do dano base (corpo).
+@export var dano_cabeca := -1.0
+## Se maior que dano_cabeca, cada projétil da cabeça sorteia um dano entre os dois (espingarda de bomba: 45 a 60).
+@export var dano_cabeca_max := -1.0
+@export var dano_membros := -1.0
 @export var head_multiplier := 2.5
 @export var torso_multiplier := 1.0
 @export var limb_multiplier := 0.75
+## Projéteis por tiro (1 = bala única; espingardas têm vários) e abertura do cone de dispersão, em graus (meio-ângulo).
+@export var projeteis := 1
+@export var dispersao_graus := 0.0
+## Tempo entre apertar o gatilho e sair o primeiro tiro (segundos). Zero = imediato.
+@export var atraso_inicial := 0.0
+## Tempo de recarga (segundos). Usado pela recarga normal e pela recarga após cada tiro.
+@export var tempo_recarga := 2.0
+## Recarrega depois de cada tiro, mesmo com pente cheio (ex.: sniper de ferrolho: um tiro, recarga, outro tiro).
+@export var recarga_apos_cada_tiro := false
+## Enquanto recarrega, a mira é desligada e a câmera volta ao modo normal.
+@export var sai_da_mira_na_recarga := false
 ## Modelo 3D da arma (GLB) e ícone (silhueta branca para o HUD).
 @export var model: PackedScene
 @export var icon: Texture2D

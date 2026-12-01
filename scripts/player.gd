@@ -56,6 +56,10 @@ var fire_cd := 0.0
 var move_vec := Vector2.ZERO
 var sprint_held := false
 var sprint_toggle := false   # CORRER liga/desliga
+const LONG_PRESS_S := 0.4    # com a mira ligada: toque curto desliga; toque longo troca a ampliação
+var _aim_holding := false    # botão MIRAR pressionado com a mira já ligada
+var _aim_hold_t := 0.0
+var _aim_cycled := false     # o toque longo desta pressão já trocou a ampliação
 var _aim_t := 0.0             # tempo mirando (primeira pessoa só depois de 0,1 s)
 var fire_held := false
 var medkit_held := false
@@ -120,6 +124,11 @@ func _physics_process(delta: float) -> void:
 	_update_medkit(delta)
 	_update_inhaler(delta)
 	_convert_ep(delta)
+	if _aim_holding and aim_on and not _aim_cycled:
+		_aim_hold_t += delta
+		if _aim_hold_t >= LONG_PRESS_S:
+			_aim_cycled = true
+			_cycle_sight()
 
 	# entrada: analógico da tela (y positivo = frente) somada às setas do teclado (para testes no computador)
 	var kb := Input.get_vector("ui_left", "ui_right", "ui_down", "ui_up")
@@ -128,10 +137,14 @@ func _physics_process(delta: float) -> void:
 	var yaw := cam_rig.yaw
 	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
-	var wish := right * inp.x + fwd * inp.y
 
 	var can_run := posture_state == 0 and not aim_on and not fire_held
-	var sprinting := can_run and moving and (sprint_held or inp.length() > 0.92)
+	# corrida só pelo botão CORRER; o analógico só anda. CORRER sem analógico: corre para a frente.
+	var sprinting := can_run and sprint_held
+	var auto_run := sprinting and not moving
+	var inp_dir := Vector2(0.0, 1.0) if auto_run else inp
+	var has_dir := moving or auto_run
+	var wish := right * inp_dir.x + fwd * inp_dir.y
 	var speed := posture.walk_speed
 	if sprinting:
 		speed = posture.sprint_speed
@@ -143,8 +156,8 @@ func _physics_process(delta: float) -> void:
 		speed = posture.walk_speed * 0.6
 
 	var target_v := Vector3.ZERO
-	if moving:
-		target_v = wish.normalized() * inp.length() * speed
+	if has_dir:
+		target_v = wish.normalized() * inp_dir.length() * speed
 	velocity.x = move_toward(velocity.x, target_v.x, ACCEL * delta)
 	velocity.z = move_toward(velocity.z, target_v.z, ACCEL * delta)
 	if not is_on_floor():
@@ -158,7 +171,7 @@ func _physics_process(delta: float) -> void:
 	var facing := body_yaw
 	if fire_held or aim_on:
 		facing = yaw
-	elif moving:
+	elif has_dir:
 		facing = atan2(-wish.x, -wish.z)
 	body_yaw = lerp_angle(body_yaw, facing, clampf(delta * 12.0, 0.0, 1.0))
 	rotation.y = body_yaw
@@ -194,14 +207,26 @@ func on_button(id: String, down: bool) -> void:
 				set_posture(0 if posture_state == 2 else 2)
 		"aim":
 			if down:
-				aim_on = not aim_on
-				_aim_t = 0.0
-				cam_rig.fov_target = SIGHT_FOV[sight_index] if aim_on else 70.0
-		"sight":
-			if down:
-				sight_index = (sight_index + 1) % SIGHT_NAMES.size()
-				if aim_on:
+				if not aim_on:
+					# mirar liga já ao pressionar (cancela a corrida)
+					aim_on = true
+					_aim_t = 0.0
+					sprint_toggle = false
+					sprint_held = false
 					cam_rig.fov_target = SIGHT_FOV[sight_index]
+				else:
+					# mira já ligada: decide ao soltar (curto desliga, longo troca a ampliação)
+					_aim_holding = true
+					_aim_hold_t = 0.0
+					_aim_cycled = false
+			else:
+				if _aim_holding and not _aim_cycled:
+					# toque curto com a mira ligada: desliga
+					aim_on = false
+					_aim_t = 0.0
+					cam_rig.fov_target = 70.0
+				_aim_holding = false
+				_aim_cycled = false
 		"reload":
 			if down:
 				start_reload()
@@ -216,10 +241,6 @@ func on_button(id: String, down: bool) -> void:
 		"arma2":
 			if down:
 				select_weapon(1)
-		"andar":
-			if down:
-				sprint_toggle = false
-				sprint_held = false
 		"inhaler":
 			if down and inhalers > 0 and _inhale_t <= 0.0:
 				inhalers -= 1
@@ -250,6 +271,14 @@ func on_fire_drag(rel: Vector2, dt: float) -> void:
 	var st := _settings()
 	var key := current_sens_key()
 	cam_rig.look_xy(Vector2(rel.x, fy), st.deg_per_axis("sens_x", key), st.deg_per_axis("sens_y", key))
+
+
+## Troca a ampliação da mira (sem mira: 0; depois 1x vermelho, 2x, 4x, 8x).
+func _cycle_sight() -> void:
+	sight_index = (sight_index + 1) % SIGHT_NAMES.size()
+	if aim_on:
+		cam_rig.fov_target = SIGHT_FOV[sight_index]
+	stats_changed.emit()
 
 
 func _settings() -> Node:

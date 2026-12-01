@@ -95,7 +95,8 @@ func _run() -> void:
 		await process_frame
 	player.on_button("fire", false)
 	_check("sit-up: levantar e atirar com a mira aberta", player.mag < mag_before, "pente %d -> %d" % [mag_before, player.mag])
-	player.on_button("aim", true)     # fecha a mira
+	player.on_button("aim", true)     # fecha a mira (toque curto com a mira ligada)
+	player.on_button("aim", false)
 
 	player.mag = 30
 	player.global_position = Vector3(0.0, 0.0, 6.0)

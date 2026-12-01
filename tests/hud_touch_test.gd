@@ -97,11 +97,6 @@ func _run() -> void:
 	_touch(hud, a, true); _touch(hud, a, false)
 	_check("MIRAR de novo desliga a mira", not player.aim_on)
 
-	var s := hud._center("sight", size)
-	var sight0 := player.sight_index
-	_touch(hud, s, true); _touch(hud, s, false)
-	_check("MIRA troca a ampliação", player.sight_index != sight0)
-
 	player.select_weapon(0)
 	var sl := hud._center("arma2", size)
 	_touch(hud, sl, true); _touch(hud, sl, false)

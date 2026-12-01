@@ -23,7 +23,8 @@ const ASSIST_CONE := 0.0436332   # 2,5 graus: cone do travamento magnético
 const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
 const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito e sobe até a cabeça
 const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
-const SIGHT_FOV := [70.0, 62.0, 40.0, 22.0, 12.0]
+const SIGHT_2X := 2                # índice da mira 2x em SIGHT_NAMES: usa a foto da mira (hud.gd)
+const SIGHT_FOV := [70.0, 62.0, 38.6, 22.0, 12.0]   # campo de visão por ampliação; 38,6° é 2x exato (tan(35°) / 2)
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
 
 var weapons: Array = [

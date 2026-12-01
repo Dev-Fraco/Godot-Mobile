@@ -12,6 +12,11 @@ signal joystick_tocado                 # o dedo encostou no analógico (cancela 
 
 const LAYOUT_FILE := "user://hud_layout_v2.cfg"
 const ART_DIR := "res://assets/hud/"   # arte dos botões (um PNG por id; sem PNG, desenha o disco com rótulo)
+const MIRA_2X_PNG := "res://assets/hud/mira_2x.png"   # foto da mira 2x: lente transparente, o resto opaco
+const MIRA_2X_TAM := Vector2(1536, 1024)              # tamanho da foto, em pixels
+const MIRA_2X_CENTRO := Vector2(768.0, 456.4)         # centro da lente na foto (ponto vermelho = onde a bala vai)
+const MIRA_2X_RAIO := 317.4                           # raio médio da lente, na foto (pixels)
+var _mira_2x: Texture2D = null
 # id, x, y (frações da largura/altura), raio (fração da altura), rótulo
 # Layout de referência: ícones superiores, armas à direita, coluna da esquerda, mirar/pular/agachar/deitar à direita, atirar embaixo.
 # Os rótulos são textos próprios; os ícones da imagem não são usados.
@@ -342,6 +347,9 @@ func _draw() -> void:
 	var size := get_viewport_rect().size
 	var font := ThemeDB.fallback_font
 	var white := Color(1, 1, 1, 0.55)
+	# mira 2x: a foto vai primeiro, por baixo do analógico e dos botões
+	if mira_2x_ativa():
+		_draw_mira_2x(size)
 	# analógico
 	var jc := _center("joystick", size)
 	var jr := _radius("joystick", size)
@@ -432,6 +440,47 @@ func _draw_scope(center: Vector2, size: Vector2) -> void:
 	draw_circle(center, 2.5, Color(1, 0.15, 0.15) if player.locked else ic)
 
 
+## Mira 2x ligada: mirando (primeira pessoa) com a ampliação 2x escolhida.
+func mira_2x_ativa() -> bool:
+	return player != null and player.cam_rig != null and player.cam_rig.first_person and player.sight_index == Player.SIGHT_2X
+
+
+## Retângulo da foto da mira 2x na tela. A altura da foto vai de uma ponta à outra da tela: a base da mira
+## encaixa na borda de baixo, e o ponto vermelho cai no centro da tela, onde a bala vai.
+static func mira_2x_layout(tela: Vector2) -> Rect2:
+	var s := tela.y / (2.0 * (MIRA_2X_TAM.y - MIRA_2X_CENTRO.y))
+	return Rect2(tela * 0.5 - MIRA_2X_CENTRO * s, MIRA_2X_TAM * s)
+
+
+## Raio da lente na tela (pixels), com o mesmo layout de mira_2x_layout.
+static func mira_2x_raio_tela(tela: Vector2) -> float:
+	return MIRA_2X_RAIO * tela.y / (2.0 * (MIRA_2X_TAM.y - MIRA_2X_CENTRO.y))
+
+
+## Mira 2x: a foto cobre a tela. Dentro da lente aparece o jogo, ampliado; fora dela tudo é preto,
+## então nada do cenário aparece embaixo da mira. Os botões continuam por cima (são desenhados depois).
+func _draw_mira_2x(size: Vector2) -> void:
+	var tex := _mira_tex()
+	if tex == null:
+		_draw_scope(size * 0.5, size)      # sem a foto, desenha a mira antiga
+		return
+	var r := mira_2x_layout(size)
+	# faixas pretas à esquerda, à direita e acima da foto (a borda de baixo da foto já é a borda da tela)
+	if r.position.x > 0.0:
+		draw_rect(Rect2(0.0, 0.0, r.position.x, size.y), Color.BLACK)
+	if r.end.x < size.x:
+		draw_rect(Rect2(r.end.x, 0.0, size.x - r.end.x, size.y), Color.BLACK)
+	if r.position.y > 0.0:
+		draw_rect(Rect2(r.position.x, 0.0, r.size.x, r.position.y), Color.BLACK)
+	draw_texture_rect(tex, r, false)
+
+
+func _mira_tex() -> Texture2D:
+	if _mira_2x == null and ResourceLoader.exists(MIRA_2X_PNG):
+		_mira_2x = load(MIRA_2X_PNG) as Texture2D
+	return _mira_2x
+
+
 ## Arte do botão (PNG em assets/hud), ou null se não existe.
 func _art_tex(id: String) -> Texture2D:
 	if not _art.has(id):
@@ -468,8 +517,8 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 	if player.knocked:
 		draw_string(font, Vector2(0, center.y - 80), "NOCAUTEADO  %d s" % int(ceil(player.knock_time_left())),
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(1, 0.4, 0.3))
-	if player.cam_rig.first_person:
-		_draw_scope(center, size)
+	if player.cam_rig.first_person and not mira_2x_ativa():
+		_draw_scope(center, size)            # na 2x, a foto (desenhada antes) faz o papel da mira
 	else:
 		var col := Color(1, 0.15, 0.15) if player.locked else Color(1, 1, 1, 0.9)
 		draw_line(center + Vector2(-14, 0), center + Vector2(-5, 0), col, 2.0)

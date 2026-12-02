@@ -28,16 +28,15 @@ const SIGHT_4X := 3                # índice da mira 4x em SIGHT_NAMES: também 
 const SIGHT_8X := 4                # índice da mira 8x em SIGHT_NAMES: também usa a foto (a da sniper)
 const SIGHT_FOV := [70.0, 62.0, 38.6, 19.86, 10.0]   # campo de visão por ampliação: 2x (38,6°), 4x (19,86°) e 8x (10°) exatos
 const SIGHT_KEYS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x"]
-const PUNHO := 2                     # slot PUNHO da HUD (índice 2): sem arma na mão
+const SLOT_ESQUERDA := 0   # slots da HUD (armas longas): esquerda e meio
+const SLOT_MEIO := 1
+const SLOT_DIREITA := 2    # slot da pistola
 const FATOR_CORRIDA_SEM_ARMA := 1.2  # corrida 20% mais rápida sem arma
 
-var weapons: Array = [
-	load("res://resources/armas/rifle_assalto.tres"),
-	load("res://resources/armas/pistola_compacta.tres"),
-]
-var weapon_index := 0
-var _ammo: Array = []   # [pente, reserva] de cada slot enquanto a arma não está na mão; preenchido em _ready
-var weapon: WeaponConfig = weapons[0] as WeaponConfig
+var weapons: Array = []           # 3 slots da HUD: [0] esquerda (arma), [1] meio (arma), [2] direita (pistola); null = vazio
+var weapon: WeaponConfig = null   # arma na mão (o topo da HUD); o PUNHO é um WeaponConfig como os outros
+var _ultimo_slot := SLOT_DIREITA  # slot que recebeu a arma da mão por último (o botão TROCAR volta para ele)
+var _ammo := {}                   # WeaponConfig -> [pente, reserva] de cada arma fora da mão
 var posture: PostureConfig = load("res://resources/postura_padrao.tres") as PostureConfig
 var inhalers := 2
 var knocked := false
@@ -110,10 +109,13 @@ func _ready() -> void:
 	add_child(_mesh)
 	_anim = AnimCharacter.new()
 	add_child(_anim)
-	for w in weapons:
-		_ammo.append([(w as WeaponConfig).magazine, (w as WeaponConfig).reserve])
+	# carga inicial: AR-15 na mão; o punho na esquerda; a pistola na direita; o meio vazio
+	weapon = _nova_arma("res://resources/armas/rifle_assalto.tres")
+	weapons = [WeaponConfig.punho_item(), null, _nova_arma("res://resources/armas/pistola_compacta.tres")]
+	_ammo[weapons[SLOT_DIREITA]] = [(weapons[SLOT_DIREITA] as WeaponConfig).magazine, (weapons[SLOT_DIREITA] as WeaponConfig).reserve]
 	mag = weapon.magazine
 	reserve = weapon.reserve
+	sight_index = weapon.mira_atual
 	_anim.set_weapon_config(weapon)
 	set_posture(0)
 	cam_rig = CameraRig.new()
@@ -271,7 +273,7 @@ func on_button(id: String, down: bool) -> void:
 			if down:
 				if muralha_ghost != null:
 					_toggle_muralha_preview()     # clicar numa arma desliga a prévia da muralha
-				select_weapon(int(id.substr(4)) - 1)
+				pegar_do_slot(int(id.substr(4)) - 1)
 		"inhaler":
 			if down and inhalers > 0 and _inhale_t <= 0.0:
 				inhalers -= 1
@@ -313,6 +315,8 @@ func fov_da_camera() -> float:
 ## Troca a ampliação da mira (sem mira: 0; depois 1x vermelho, 2x, 4x, 8x).
 func _cycle_sight() -> void:
 	sight_index = (sight_index + 1) % SIGHT_NAMES.size()
+	if not sem_arma():
+		weapon.mira_atual = sight_index     # a mira fica montada na arma da mão
 	if aim_on:
 		cam_rig.fov_target = fov_da_camera()
 	stats_changed.emit()
@@ -511,35 +515,50 @@ func equip_armor(kind: String, level: int) -> void:
 	stats_changed.emit()
 
 
-## Troca rápida: guarda a munição da arma na mão e pega a próxima (cada arma tem o próprio pente e reserva).
+## Cópia de uma arma do catálogo, com a mira que vem montada (snipers: 8x).
+func _nova_arma(caminho: String) -> WeaponConfig:
+	var c := (load(caminho) as WeaponConfig).duplicate() as WeaponConfig
+	c.mira_atual = c.mira_padrao
+	return c
+
+
+## Botão TROCAR: alterna a arma da mão com a anterior (a que foi trocada por último).
 func swap_weapon() -> void:
-	select_weapon((weapon_index + 1) % weapons.size())
+	pegar_do_slot(_ultimo_slot)
 
 
-## Pega o slot i da HUD: 0 rifle, 1 pistola, PUNHO = sem arma. Não faz nada se já está na mão ou se o índice não existe.
-func select_weapon(i: int) -> void:
-	if i == weapon_index or i < 0 or i > PUNHO:
+## Clicar num slot da HUD: a arma do slot vai para a mão e a que estava na mão volta para o lugar dela.
+## Slot vazio não faz nada.
+func pegar_do_slot(i: int) -> void:
+	if i < 0 or i >= weapons.size() or weapons[i] == null:
 		return
-	if not sem_arma():
-		_ammo[weapon_index] = [mag, reserve]     # guarda a munição da arma que estava na mão
-	weapon_index = i
+	var nova := weapons[i] as WeaponConfig
+	weapons[i] = weapon
+	_ultimo_slot = i
+	_trocar_mao(nova)
+
+
+## Troca a arma da mão: a que sai guarda a munição, a que entra traz a dela. Sem arma (PUNHO), não há tiro.
+func _trocar_mao(nova: WeaponConfig) -> void:
+	if nova == weapon:
+		return
+	_ammo[weapon] = [mag, reserve]
+	weapon = nova
+	var am: Array = _ammo.get(nova, [nova.magazine, nova.reserve])
+	mag = am[0]
+	reserve = am[1]
+	sight_index = 0 if weapon.punho else weapon.mira_atual
 	reloading = false
 	fire_cd = 0.3     # tempo para sacar a arma (ou guardar)
-	if i == PUNHO:
-		_anim.set_weapon_config(null)            # sem arma na mão
-		mag = 0
-		reserve = 0
-	else:
-		weapon = weapons[i] as WeaponConfig
-		_anim.set_weapon_config(weapon)
-		mag = _ammo[i][0]
-		reserve = _ammo[i][1]
+	if aim_on:
+		cam_rig.fov_target = fov_da_camera()
+	_anim.set_weapon_config(null if weapon.punho else weapon)
 	stats_changed.emit()
 
 
-## Sem arma (slot PUNHO): não atira nem recarrega.
+## Sem arma (PUNHO na mão): não atira nem recarrega.
 func sem_arma() -> bool:
-	return weapon_index == PUNHO
+	return weapon != null and weapon.punho
 
 
 ## Velocidade da corrida: 20% maior sem arma.
@@ -547,23 +566,57 @@ func velocidade_corrida() -> float:
 	return posture.sprint_speed * (FATOR_CORRIDA_SEM_ARMA if sem_arma() else 1.0)
 
 
-## Equipa uma arma do arsenal: pistola vai para o slot 2, as demais para o slot 1. Entra com pente e reserva cheios.
+## Equipa uma arma do arsenal: cópia nova, com pente e reserva cheios e a mira padrão. Pistola vai para o slot da
+## direita; arma longa vai para o meio ou a esquerda (o vazio primeiro). A arma vai para a mão, e a que estava lá
+## volta para o slot.
 func equipar(arma: WeaponConfig) -> void:
 	if arma == null:
 		return
-	var slot := 1 if arma.is_pistol else 0
-	weapons[slot] = arma
-	_ammo[slot] = [arma.magazine, arma.reserve]
-	if slot == weapon_index:
-		weapon = arma
-		_anim.set_weapon_config(arma)
-		mag = arma.magazine
-		reserve = arma.reserve
-		reloading = false
-		fire_cd = 0.3     # tempo para sacar a arma
-		stats_changed.emit()
-	else:
-		select_weapon(slot)
+	var nova := arma.duplicate() as WeaponConfig
+	nova.mira_atual = nova.mira_padrao
+	var alvo := SLOT_DIREITA if nova.is_pistol else _slot_arma_longa()
+	weapons[alvo] = null                 # a arma que estava nesse slot sai: a nova toma o lugar dela
+	var velha := weapon
+	_ammo[nova] = [nova.magazine, nova.reserve]
+	_trocar_mao(nova)
+	_guardar(velha)                      # a arma que estava na mão vai para o slot da sua categoria
+
+
+## Guarda uma arma que saiu da mão: pistola na direita, arma longa na esquerda ou no meio;
+## o punho vai para o primeiro slot vazio.
+func _guardar(item: WeaponConfig) -> void:
+	if item == null:
+		return
+	if item.punho:
+		for i in weapons.size():
+			if weapons[i] == null:
+				weapons[i] = item
+				return
+		return
+	weapons[SLOT_DIREITA if item.is_pistol else _slot_arma_longa()] = item
+
+
+## Slot para uma arma longa: o vazio primeiro; depois o que não é o PUNHO (o punho não é trocado fora).
+func _slot_arma_longa() -> int:
+	for i in [SLOT_ESQUERDA, SLOT_MEIO]:
+		if weapons[i] == null:
+			return i
+	for i in [SLOT_ESQUERDA, SLOT_MEIO]:
+		if not (weapons[i] as WeaponConfig).punho:
+			return i
+	return SLOT_MEIO
+
+
+## Monta uma mira (2x, 4x ou 8x) na arma da mão. Com a mão vazia (PUNHO), não monta.
+func equipar_mira(mira: ScopeConfig) -> bool:
+	if mira == null or sem_arma():
+		return false
+	weapon.mira_atual = mira.ampliacao
+	sight_index = mira.ampliacao
+	if aim_on:
+		cam_rig.fov_target = fov_da_camera()
+	stats_changed.emit()
+	return true
 
 
 ## Estante de amostras a até 2,6 m do jogador (na horizontal), ou null.
@@ -581,13 +634,9 @@ func estante_proxima() -> Prateleira:
 	return melhor
 
 
-## Munição de cada arma (a da mão usa os valores vivos).
-func ammo_of(i: int) -> Array:
-	if i == PUNHO:
-		return [0, 0]
-	if i == weapon_index:
-		return [mag, reserve]
-	return _ammo[i]
+## Pente e reserva da arma na mão (PUNHO: zero).
+func ammo_da_mao() -> Array:
+	return [mag, reserve]
 
 
 func start_reload() -> void:

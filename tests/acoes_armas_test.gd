@@ -1,7 +1,7 @@
 extends SceneTree
 ## Teste (headless): atraso de 0,3 s da Desert Eagle; snipers só atiram com a mira aberta e recarregam depois de
-## cada tiro; PUNHO = sem arma (não atira, corre 20% mais rápido); clicar numa arma fecha a prévia da muralha;
-## espingardas acertam o bot a 25 m; distância escrita em cima do bot.
+## cada tiro; PUNHO = sem arma (não atira, corre 20% mais rápido); clicar num slot troca a arma da mão e fecha a
+## prévia da muralha; espingardas acertam o bot a 25 m; distância escrita em cima do bot.
 ## Rodar: godot --headless --path . -s res://tests/acoes_armas_test.gd
 
 var _failed := 0
@@ -33,6 +33,15 @@ func _mira(jog: Player, alvo: Vector3) -> void:
 		jog.cam_rig.yaw += angle_difference(atan2(-fwd.x, -fwd.z), atan2(-dir.x, -dir.z))
 		jog.cam_rig.pitch = -asin(dir.y)
 		await process_frame
+
+
+## Índice do slot (0 a 2) que tem uma arma de verdade (ou o PUNHO, se punho=true); -1 se não há.
+func _slot_com(jog: Player, punho: bool) -> int:
+	for i in jog.weapons.size():
+		var w := jog.weapons[i] as WeaponConfig
+		if w != null and w.punho == punho:
+			return i
+	return -1
 
 
 func _run() -> void:
@@ -90,8 +99,9 @@ func _run() -> void:
 		_check("%s: sem recarregar não atira de novo" % arma.weapon_name, jog.shots_fired == antes + 1 and jog.reloading)
 
 	# 3) PUNHO (sem arma): não atira nem recarrega, e corre 20% mais rápido
-	jog.equipar(load("res://resources/armas/rifle_assalto.tres"))
-	jog.select_weapon(Player.PUNHO)
+	var slot_punho := _slot_com(jog, true)
+	_check("o punho existe num slot da HUD", slot_punho >= 0)
+	jog.pegar_do_slot(slot_punho)
 	_check("PUNHO: sem arma na mão", jog.sem_arma())
 	jog.fire_cd = 0.0
 	jog.reloading = false
@@ -106,21 +116,25 @@ func _run() -> void:
 	var normal := jog.posture.sprint_speed
 	_check("PUNHO: corrida 20% mais rápida", absf(jog.velocidade_corrida() - normal * 1.2) < 0.001,
 		"%.2f x %.2f" % [jog.velocidade_corrida(), normal])
-	jog.on_button("arma1", true)
-	_check("arma 1 volta a ser a arma na mão", not jog.sem_arma() and jog.weapon_index == 0)
+	jog.swap_weapon()
+	_check("trocar sai do punho para uma arma", not jog.sem_arma())
 	_check("com arma: velocidade normal", absf(jog.velocidade_corrida() - normal) < 0.001)
 
-	# 4) clicar numa arma com a prévia da muralha aberta: fecha a prévia e pega a arma
+	# 4) clicar num slot com a prévia da muralha aberta: fecha a prévia e troca a arma da mão
+	var slot_arma := _slot_com(jog, false)
+	_check("há um slot com arma", slot_arma >= 0)
 	jog.on_button("gel", true)
 	_check("prévia da muralha ligada", jog.muralha_ghost != null)
-	jog.on_button("arma2", true)
-	_check("clicar na arma fecha a prévia da muralha", jog.muralha_ghost == null)
-	_check("clicar na arma 2 pega a pistola", jog.weapon_index == 1 and not jog.sem_arma())
-	jog.on_button("arma3", true)
-	_check("clicar no PUNHO fica sem arma", jog.sem_arma())
+	var destino: WeaponConfig = jog.weapons[slot_arma]
+	var antes_da_mao: WeaponConfig = jog.weapon
+	jog.on_button("arma%d" % (slot_arma + 1), true)
+	_check("clicar num slot fecha a prévia da muralha", jog.muralha_ghost == null)
+	_check("clicar no slot põe a arma dele na mão", jog.weapon == destino)
+	_check("a arma que estava na mão vai para o slot", jog.weapons[slot_arma] == antes_da_mao)
+	jog.on_button("arma%d" % (_slot_com(jog, true) + 1), true)
+	_check("clicar no slot do punho fica sem arma", jog.sem_arma())
 
 	# 5) espingardas acertam o bot a 25 m (pelo menos um pellet em média por tiro)
-	jog.on_button("arma1", true)
 	for arquivo in ["res://resources/armas/espingarda_automatica.tres", "res://resources/armas/espingarda_bomba.tres"]:
 		var arma := load(arquivo) as WeaponConfig
 		jog.equipar(arma)

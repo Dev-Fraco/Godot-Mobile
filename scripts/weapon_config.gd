@@ -31,6 +31,12 @@ extends Resource
 @export var sai_da_mira_na_recarga := false
 ## Só atira com a mira aberta (snipers): sem mira, o gatilho não dispara.
 @export var exige_mira := false
+## PUNHO: a "arma" da mão vazia. Não atira, não recarrega e não tem pente.
+@export var punho := false
+## Mira que vem montada: 0 sem mira, 2 = 2x, 3 = 4x, 4 = 8x. Snipers vêm com 8x.
+@export var mira_padrao := 0
+## Mira montada agora (vale só para a cópia da arma que está equipada).
+var mira_atual := 0
 ## Modelo 3D da arma (GLB) e ícone (silhueta branca para o HUD).
 @export var model: PackedScene
 @export var icon: Texture2D
@@ -76,3 +82,15 @@ static func catalogo() -> Array:
 	for p in CATALOGO:
 		lista.append(load(p))
 	return lista
+
+
+## O PUNHO: arma de mentira que ocupa um slot da HUD quando não há arma na mão.
+static func punho_item() -> WeaponConfig:
+	var c := WeaponConfig.new()
+	c.weapon_name = "PUNHO"
+	c.punho = true
+	c.magazine = 0
+	c.reserve = 0
+	c.damage = 0.0
+	c.fire_interval = 1.0
+	return c

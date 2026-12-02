@@ -64,7 +64,7 @@ func _run() -> void:
 
 	# amostras: uma por arma, em cima das chapas da estante
 	var amostras := estante.get_node_or_null("Amostras")
-	_check("estante mostra as 10 armas como amostras", amostras != null and amostras.get_child_count() == 10,
+	_check("estante mostra as 10 armas e as 3 miras como amostras", amostras != null and amostras.get_child_count() == 13,
 		"%d" % (amostras.get_child_count() if amostras != null else -1))
 
 	# proximidade da estante
@@ -73,15 +73,21 @@ func _run() -> void:
 	jogador.global_position = Vector3(-37.2, 0.0, 0.0)
 	_check("encostado na estante: ela é a próxima", jogador.estante_proxima() == estante)
 
-	# equipar: rifle vai para o slot 1 (índice 0), pistola para o slot 2 (índice 1)
+	# equipar: a arma vai para a mão; a pistola vai para o slot da direita; o rifle da mão vai para o slot da sua categoria
 	var batalha := armas[6] as WeaponConfig      # Scar
 	var completa := armas[1] as WeaponConfig     # Desert Eagle
 	jogador.equipar(batalha)
-	_check("rifle equipado na mão e no slot 1", jogador.weapon.weapon_name == "Scar" and jogador.weapons[0].weapon_name == "Scar")
+	_check("rifle equipado na mão", jogador.weapon.weapon_name == "Scar")
 	_check("rifle entra com pente e reserva cheios", jogador.mag == 32 and jogador.reserve == 100, "%d/%d" % [jogador.mag, jogador.reserve])
 	jogador.equipar(completa)
-	_check("pistola equipada na mão e no slot 2", jogador.weapon_index == 1 and jogador.weapons[1].weapon_name == "Desert Eagle")
-	_check("munição do rifle guardada ao trocar", jogador.ammo_of(0) == [32, 100], str(jogador.ammo_of(0)))
+	_check("pistola equipada na mão", jogador.weapon.weapon_name == "Desert Eagle")
+	var indice_rifle := -1
+	for i in jogador.weapons.size():
+		if jogador.weapons[i] != null and (jogador.weapons[i] as WeaponConfig).weapon_name == "Scar":
+			indice_rifle = i
+	_check("rifle guardado num slot ao trocar", indice_rifle >= 0)
+	jogador.pegar_do_slot(indice_rifle)
+	_check("munição do rifle guardada ao trocar", jogador.ammo_da_mao() == [32, 100], str(jogador.ammo_da_mao()))
 
 	# mira no peito do bot, 6 m à frente: a câmera (no ombro) precisa ficar alinhada com o bot
 	var bot_pos := bot.global_position
@@ -123,9 +129,9 @@ func _run() -> void:
 	# painel do arsenal: lista as dez armas e equipa a escolhida
 	var painel := ArsenalPainel.new()
 	root.add_child(painel)
-	painel.montar(armas)
+	painel.montar(armas + ScopeConfig.catalogo())
 	var botoes := painel.find_children("*", "Button", true, false)
-	_check("painel lista as 10 armas (mais EQUIPAR e FECHAR)", botoes.size() == 12, "botões=%d" % botoes.size())
+	_check("painel lista as 10 armas e as 3 miras (mais EQUIPAR e FECHAR)", botoes.size() == 15, "botões=%d" % botoes.size())
 	var escolhida := [null]
 	painel.arma_escolhida.connect(func(a: WeaponConfig) -> void: escolhida[0] = a)
 	var fechado := [false]
@@ -134,7 +140,8 @@ func _run() -> void:
 	painel._escolher()
 	_check("EQUIPAR devolve a arma escolhida e fecha", escolhida[0] != null and (escolhida[0] as WeaponConfig).weapon_name == "G3-Sniper" and fechado[0])
 	jogador.equipar(escolhida[0] as WeaponConfig)
-	_check("arma escolhida no arsenal vai para a mão", jogador.weapon.weapon_name == "G3-Sniper" and jogador.weapons[0].weapon_name == "G3-Sniper")
+	_check("arma escolhida no arsenal vai para a mão", jogador.weapon.weapon_name == "G3-Sniper")
+	_check("sniper vem com a mira 8x montada", jogador.weapon.mira_atual == 4 and jogador.sight_index == 4, "mira=%d" % jogador.weapon.mira_atual)
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

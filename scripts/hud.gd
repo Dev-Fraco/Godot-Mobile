@@ -382,7 +382,7 @@ func _draw() -> void:
 			continue
 		if id.begins_with("arma"):
 			continue                  # os slots de arma fazem parte da imagem do painel (desenhada em _draw_weapon_panel)
-		var selected := player != null and id.begins_with("arma") and int(id.substr(4)) - 1 == player.weapon_index
+		var selected := false     # os slots de arma são desenhados no painel (ver _draw_weapon_panel)
 		var pressed: bool = _pointer_button.values().has(id) or selected
 		var tex := _art_tex(id)
 		if tex != null:
@@ -633,16 +633,19 @@ func _draw_weapon_panel(size: Vector2, font: Font) -> void:
 		draw_texture_rect(tex, _weapon_block(size), false)
 	if player == null:
 		return
-	# A arte traz um rifle, a munição e a barra fixos: por cima mostramos a arma equipada (ou PUNHO, sem arma).
+	# A arte traz a moldura, a munição e a barra. Topo: a arma da mão (ou PUNHO). Embaixo: os três slots.
 	# Coordenadas em pixels da imagem (1774 de largura) convertidas pela escala k.
 	var blk := _weapon_block(size)
 	var k := blk.size.x / 1774.0
 	var escuro := Color(0.03, 0.03, 0.03, 1.0)
 	draw_rect(Rect2(blk.position + Vector2(80, 60) * k, Vector2(1600, 420) * k), escuro)
-	var sem := player.sem_arma()
 	var wp := player.weapon as WeaponConfig
-	var am: Array = player.ammo_of(player.weapon_index)
-	var nome := "PUNHO" if sem else wp.weapon_name.to_upper()
+	var sem := player.sem_arma()
+	var am: Array = player.ammo_da_mao()
+	var nome := wp.weapon_name.to_upper()
+	if not sem and wp.mira_atual >= 2:
+		var zoom: int = [2, 4, 8][clampi(wp.mira_atual - 2, 0, 2)]
+		nome += "  MIRA %dx" % zoom      # a mira montada aparece junto do nome da arma
 	_draw_texto_ajustado(font, nome, blk.position + Vector2(120, 135) * k, 1500.0 * k, int(blk.size.y * 0.1), Color(1, 0.9, 0.3))
 	if not sem and wp.icon != null:
 		_draw_fit(wp.icon, Rect2(blk.position + Vector2(820, 170) * k, Vector2(800, 225) * k))
@@ -652,20 +655,18 @@ func _draw_weapon_panel(size: Vector2, font: Font) -> void:
 	var barra := Rect2(blk.position + Vector2(295, 432) * k, Vector2(1375, 46) * k)
 	draw_rect(barra, Color(0.15, 0.13, 0.05))
 	draw_rect(Rect2(barra.position, Vector2(barra.size.x * frac, barra.size.y)), Color(1, 0.8, 0.2))
-	# slots RIFLE e PISTOLA: ícone da arma de cada um; o slot que está na mão fica destacado
-	for s2 in [["arma1", 0], ["arma2", 1]]:
+	# os três slots: esquerda (arma), meio (arma), direita (pistola); vazio fica escuro; o PUNHO aparece como texto
+	for s2 in [["arma1", 0], ["arma2", 1], ["arma3", 2]]:
 		var r := _slot_rect(s2[0], size)
 		var miolo := r.grow(-r.size.x * 0.07)
 		draw_rect(miolo, escuro)
-		var arma := player.weapons[s2[1]] as WeaponConfig
-		if arma.icon != null:
-			_draw_fit(arma.icon, miolo.grow(-miolo.size.x * 0.12))
-		if player.weapon_index == s2[1]:
-			draw_rect(miolo, Color(1, 0.8, 0.2), false, 3.0)
-	# PUNHO (slot da arte) destacado quando não há arma na mão
-	if sem:
-		var r3 := _slot_rect("arma3", size)
-		draw_rect(r3.grow(-r3.size.x * 0.07), Color(1, 0.8, 0.2), false, 3.0)
+		var item := player.weapons[s2[1]] as WeaponConfig
+		if item == null:
+			continue
+		if item.punho:
+			_draw_texto_ajustado(font, "PUNHO", miolo.position + Vector2(miolo.size.x * 0.1, miolo.size.y * 0.6), miolo.size.x * 0.8, int(miolo.size.y * 0.3), Color(1, 0.9, 0.3))
+		elif item.icon != null:
+			_draw_fit(item.icon, miolo.grow(-miolo.size.x * 0.12))
 
 
 ## Texto que diminui até caber na largura dada.

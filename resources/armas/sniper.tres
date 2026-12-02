@@ -25,5 +25,6 @@ tempo_recarga = 2.0
 recarga_apos_cada_tiro = true
 sai_da_mira_na_recarga = true
 exige_mira = true
+mira_padrao = 4
 model = ExtResource("2")
 icon = ExtResource("3")

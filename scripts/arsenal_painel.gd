@@ -3,10 +3,10 @@ extends Control
 ## Painel do arsenal, aberto pela estante de amostras: lista as armas com ícone e atributos.
 ## Tocar numa arma mostra os dados; EQUIPAR manda a arma para a mão (pistola no slot 2, as demais no slot 1).
 
-signal arma_escolhida(arma: WeaponConfig)
+signal arma_escolhida(arma)   # WeaponConfig (equipar) ou ScopeConfig (montar mira)
 signal fechado
 
-var _atual: WeaponConfig = null
+var _atual = null
 var _icone: TextureRect
 var _nome: Label
 var _dados: Label
@@ -44,11 +44,10 @@ func montar(armas: Array) -> void:
 	grade.add_theme_constant_override("h_separation", 12)
 	grade.add_theme_constant_override("v_separation", 12)
 	rolagem.add_child(grade)
-	for n in armas:
-		var cfg := n as WeaponConfig
+	for cfg in armas:
 		var b := Button.new()
-		b.text = cfg.weapon_name
-		b.icon = cfg.icon
+		b.text = _nome_item(cfg)
+		b.icon = _icone_item(cfg)
 		b.expand_icon = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(250, 64)
@@ -97,10 +96,14 @@ func montar(armas: Array) -> void:
 		_mostrar(armas[0] as WeaponConfig)
 
 
-func _mostrar(cfg: WeaponConfig) -> void:
+func _mostrar(cfg) -> void:
 	_atual = cfg
-	_icone.texture = cfg.icon
-	_nome.text = cfg.weapon_name
+	_icone.texture = _icone_item(cfg)
+	_nome.text = _nome_item(cfg)
+	if cfg is ScopeConfig:
+		var zoom: int = [2, 4, 8][clampi((cfg as ScopeConfig).ampliacao - 2, 0, 2)]
+		_dados.text = "Zoom %dx: só dentro da lente.\nMonta na arma que está na mão.\nSnipers já vêm com a 8x." % zoom
+		return
 	var tipo := "pistola (slot 2)" if cfg.is_pistol else "arma longa (slot 1)"
 	var cabeca := str(int(cfg.dano_cabeca))
 	if cfg.dano_cabeca_max > cfg.dano_cabeca:
@@ -130,3 +133,15 @@ func _escolher() -> void:
 func _fechar() -> void:
 	fechado.emit()
 	queue_free()
+
+
+func _nome_item(item) -> String:
+	if item is ScopeConfig:
+		return (item as ScopeConfig).mira_nome
+	return (item as WeaponConfig).weapon_name
+
+
+func _icone_item(item) -> Texture2D:
+	if item is ScopeConfig:
+		return (item as ScopeConfig).foto
+	return (item as WeaponConfig).icon

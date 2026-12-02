@@ -91,12 +91,13 @@ const NIVEL_DE_ARMA := [0, 0, 0, 1, 1, 1, 2, 2, 3, 3]
 var _expositor: Node3D
 
 
-func expor(armas: Array) -> void:
+func expor(armas: Array, miras: Array = []) -> void:
 	if _expositor != null:
 		_expositor.queue_free()
 	_expositor = Node3D.new()
 	_expositor.name = "Amostras"
 	add_child(_expositor)
+	_expor_miras(miras)
 	var quantos := [0, 0, 0, 0]
 	for k in NIVEL_DE_ARMA:
 		quantos[k] += 1
@@ -117,3 +118,27 @@ func expor(armas: Array) -> void:
 		slot.add_child(arma)
 		var caixa := WeaponConfig.caixa_no_espaco(arma, slot)
 		arma.position = Vector3(-caixa.get_center().x, -caixa.position.y, -caixa.get_center().z)
+
+
+## Miras (2x, 4x, 8x): fotos em pé, na frente da prateleira de baixo, uma ao lado da outra.
+const MIRA_LARGURA := 0.42
+func _expor_miras(miras: Array) -> void:
+	if miras.is_empty():
+		return
+	var fatia := LARGURA / float(miras.size())
+	for k in miras.size():
+		var m := miras[k] as ScopeConfig
+		if m == null or m.foto == null:
+			continue
+		var quad := MeshInstance3D.new()
+		var malha := QuadMesh.new()
+		malha.size = Vector2(MIRA_LARGURA, MIRA_LARGURA)
+		quad.mesh = malha
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = m.foto
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		quad.material_override = mat
+		quad.position = Vector3(0.22, NIVEIS[0] + MIRA_LARGURA * 0.5, -LARGURA * 0.5 + fatia * (k + 0.5))
+		quad.rotation.y = PI * 0.5      # de frente para o campo (+X)
+		_expositor.add_child(quad)

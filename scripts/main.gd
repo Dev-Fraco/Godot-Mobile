@@ -39,9 +39,17 @@ func _abrir_arsenal(layer: CanvasLayer, hud: Hud, player: Player) -> void:
 	hud.set_bloqueado(true)
 	_arsenal = ArsenalPainel.new()
 	layer.add_child(_arsenal)
-	_arsenal.montar(WeaponConfig.catalogo())
-	_arsenal.arma_escolhida.connect(player.equipar)
+	_arsenal.montar(WeaponConfig.catalogo() + ScopeConfig.catalogo())
+	_arsenal.arma_escolhida.connect(_equipar_do_arsenal.bind(player))
 	_arsenal.fechado.connect(_fechar_arsenal.bind(hud))
+
+
+## Item escolhido no arsenal: arma vai para a mão; mira é montada na arma da mão.
+func _equipar_do_arsenal(item, player: Player) -> void:
+	if item is ScopeConfig:
+		player.equipar_mira(item)
+	else:
+		player.equipar(item)
 
 
 func _fechar_arsenal(hud: Hud) -> void:
@@ -75,7 +83,7 @@ func _build_field() -> void:
 	var estante := Prateleira.new()
 	estante.name = "Prateleira"
 	add_child(estante)
-	estante.expor(WeaponConfig.catalogo())
+	estante.expor(WeaponConfig.catalogo(), ScopeConfig.catalogo())
 	estante.position = Vector3(-38.75, 0.0, 0.0)
 	make_box(Vector3(1, 4, 80), Vector3(40, 2, 0), Color(0.45, 0.45, 0.42), 1)
 	# coberturas

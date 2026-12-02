@@ -115,13 +115,19 @@ func _run() -> void:
 	_touch(hud, a, true); _touch(hud, a, false)
 	_check("MIRAR de novo desliga a mira", not player.aim_on)
 
-	player.select_weapon(0)
-	var sl := hud._center("arma2", size)
+	# slots: o clique troca a arma do slot com a da mão (a da mão vai para o slot)
+	var antes_da_mao: WeaponConfig = player.weapon
+	var na_direita: WeaponConfig = player.weapons[Player.SLOT_DIREITA]
+	var sl := hud._center("arma3", size)
 	_touch(hud, sl, true); _touch(hud, sl, false)
-	_check("slot PISTOLA troca para a arma 2", player.weapon_index == 1)
+	_check("slot da direita troca a arma da mão pela do slot", player.weapon == na_direita)
+	_check("a arma da mão vai para o slot da direita", player.weapons[Player.SLOT_DIREITA] == antes_da_mao)
+	var antes_da_mao2: WeaponConfig = player.weapon
+	var na_esquerda: WeaponConfig = player.weapons[Player.SLOT_ESQUERDA]
 	var sl1 := hud._center("arma1", size)
 	_touch(hud, sl1, true); _touch(hud, sl1, false)
-	_check("slot RIFLE volta para a arma 1", player.weapon_index == 0)
+	_check("slot da esquerda troca a arma da mão pela do slot", player.weapon == na_esquerda or (na_esquerda == null and player.weapon == antes_da_mao2))
+	_check("a arma da mão vai para o slot da esquerda", na_esquerda == null or player.weapons[Player.SLOT_ESQUERDA] == antes_da_mao2)
 
 	player.mag = 5
 	var rl := hud._center("reload", size)

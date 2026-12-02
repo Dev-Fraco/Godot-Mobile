@@ -72,11 +72,19 @@ func _run() -> void:
 	Tracer.spawn(main, muzzle, muzzle + fwd * 10.0)
 	_check("rastro criado na cena", main.get_child_count() == before + 1)
 	var trail: Node3D = main.get_child(main.get_child_count() - 1)
-	_check("rastro tem o comprimento do tiro", absf(trail.scale.z - 10.0) < 0.01, "z=%.2f" % trail.scale.z)
-	_check("rastro aponta para a frente", (-trail.global_basis.z).dot(fwd) > 0.99)
+	_check("pontinho nasce na ponta do cano", trail.global_position.distance_to(muzzle) < 0.01)
+	# espera até o pontinho sair do cano (um quadro pode demorar mais que a animação na cena pesada)
+	for i in 30:
+		if not is_instance_valid(trail) or trail.global_position.distance_to(muzzle) > 0.5:
+			break
+		await process_frame
+	if is_instance_valid(trail):
+		var andou := trail.global_position - muzzle
+		_check("pontinho anda na direção da frente", andou.length() > 0.5 and andou.normalized().dot(fwd) > 0.99,
+			"andou=%.2f m" % andou.length())
 	for i in 30:
 		await process_frame
-	_check("rastro some depois de um instante", not is_instance_valid(trail) or trail.is_queued_for_deletion())
+	_check("pontinho some depois que chega ao impacto", not is_instance_valid(trail) or trail.is_queued_for_deletion())
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

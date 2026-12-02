@@ -1,11 +1,18 @@
 class_name Tracer
 extends RefCounted
-## Rastro da bala: um traço fino e claro que sai da ponta do cano e vai até onde o tiro chegou. Some em instantes.
-## Limite de rastros simultâneos (ShaderFX.rastros_max): o mais antigo sai quando o limite é atingido.
+## Bala em voo: um pontinho amarelo que sai da ponta do cano e anda até onde o tiro chegou, e some ao chegar.
+## Visual: o tiro acerta na hora; o ponto só mostra o caminho da bala.
+## Limite de pontos simultâneos (ShaderFX.rastros_max): o mais antigo sai quando o limite é atingido.
 
-const LIFE_S := 0.09
-const THICK := 0.025
+const VELOCIDADE := 120.0    # m/s do pontinho (visual)
+const TAMANHO := 0.04        # raio do pontinho (m)
+const TEMPO_MIN := 0.03      # s: mesmo um tiro curto aparece por um instante
 static var _vivos: Array = []
+
+
+## Tempo que o pontinho leva do cano até o ponto do impacto.
+static func duracao(comprimento: float) -> float:
+	return maxf(TEMPO_MIN, comprimento / VELOCIDADE)
 
 
 static func spawn(parent: Node, from: Vector3, to: Vector3) -> void:
@@ -17,19 +24,24 @@ static func spawn(parent: Node, from: Vector3, to: Vector3) -> void:
 		if is_instance_valid(antigo):
 			(antigo as MeshInstance3D).queue_free()
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(THICK, THICK, 1.0)
-	mi.mesh = bm
+	var esfera := SphereMesh.new()
+	esfera.radius = TAMANHO
+	esfera.height = TAMANHO * 2.0
+	esfera.radial_segments = 8
+	esfera.rings = 4
+	mi.mesh = esfera
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.92, 0.5)
+	mat.albedo_color = Color(1.0, 0.9, 0.2)
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	_vivos.append(mi)
-	mi.global_position = (from + to) * 0.5
-	mi.look_at(to, Vector3.UP)           # primeiro a direção, depois o comprimento (look_at zera a escala)
-	mi.scale = Vector3(1.0, 1.0, length)
-	mi.get_tree().create_timer(LIFE_S).timeout.connect(_expirar.bind(mi.get_instance_id()))
+	mi.global_position = from
+	var dur := duracao(length)
+	var anda := mi.create_tween()
+	anda.tween_property(mi, "global_position", to, dur)
+	mi.get_tree().create_timer(dur).timeout.connect(_expirar.bind(mi.get_instance_id()))
 
 
 static func _expirar(id: int) -> void:

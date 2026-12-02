@@ -28,9 +28,11 @@ func test_rastro_sem_comprimento_nao_cria_nada() -> void:
 	assert_eq(parent.get_child_count(), 0)
 
 
-func test_rastro_tem_o_comprimento_do_tiro() -> void:
+func test_pontinho_nasce_no_cano_e_leva_o_tempo_do_caminho() -> void:
 	var parent := Node3D.new()
 	add_child_autofree(parent)
 	Tracer.spawn(parent, Vector3.ZERO, Vector3(0, 0, -10))
 	assert_eq(parent.get_child_count(), 1)
-	assert_almost_eq((parent.get_child(0) as Node3D).scale.z, 10.0, 0.01)
+	assert_almost_eq((parent.get_child(0) as Node3D).global_position.z, 0.0, 0.001, "nasce na ponta do cano")
+	assert_almost_eq(Tracer.duracao(10.0), 10.0 / Tracer.VELOCIDADE, 0.0001, "10 m levam 10 / velocidade")
+	assert_almost_eq(Tracer.duracao(0.1), Tracer.TEMPO_MIN, 0.0001, "tiro curto aparece por um instante mínimo")

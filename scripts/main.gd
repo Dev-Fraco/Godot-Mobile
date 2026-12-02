@@ -15,7 +15,7 @@ func _ready() -> void:
 	realce.jogador = player
 	add_child(realce)
 	add_child(CargaFX.new())
-	player.global_position = Vector3(0.0, 0.0, 12.0)
+	player.global_position = _posicao_inicial()
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var hud := Hud.new()
@@ -75,6 +75,11 @@ func _build_environment() -> void:
 	sun.shadow_blur = 3.0
 	sun.shadow_opacity = 0.6
 	add_child(sun)
+
+
+## Onde o jogador nasce (o mapa de Dust 2 sobrescreve).
+func _posicao_inicial() -> Vector3:
+	return Vector3(0.0, 0.0, 12.0)
 
 
 func _build_field() -> void:

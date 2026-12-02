@@ -63,7 +63,10 @@ var move_vec := Vector2.ZERO
 var shots_fired := 0          # tiros disparados (conta mesmo com munição infinita)
 var sprint_held := false
 var sprint_toggle := false   # CORRER liga/desliga
-const MURALHA_LIMITE := 5    # muralhas ativas ao mesmo tempo; a próxima tira a mais antiga
+const AIR_ACCEL := 5.0              # quanto o analógico muda a direção no ar (devagar: sem analógico o pulo segue em linha reta)
+const VAULT_TIME := 0.7             # duração do pulo pela janela (segundos)
+const VAULT_HEIGHT := 1.6           # altura do arco do pulo pela janela, acima do chão
+const VAULT_REACH := 2.0            # o pulo pela janela vale a até 2 m da janela
 const LONG_PRESS_S := 0.4    # com a mira ligada: toque curto desliga; toque longo troca a ampliação
 var _aim_holding := false    # botão MIRAR pressionado com a mira já ligada
 var _aim_hold_t := 0.0
@@ -86,6 +89,10 @@ var muralhas: Array = []
 var muralha_ghost: Muralha = null
 var _muralha_xf := Transform3D.IDENTITY
 var _muralha_ok := false
+var _vault_t := 0.0             # >0 enquanto o personagem pula uma janela
+var _vault_ini := Vector3.ZERO
+var _vault_fim := Vector3.ZERO
+var _vault_chao := 0.0
 
 var _col: CollisionShape3D
 var _shape: CapsuleShape3D
@@ -132,6 +139,10 @@ func _physics_process(delta: float) -> void:
 		if reload_left <= 0.0:
 			_finish_reload()
 	tick_knock(delta)
+	if _vault_t > 0.0:
+		_passo_vault(delta)
+		stats_changed.emit()
+		return
 	if knocked:
 		move_vec = Vector2.ZERO
 		sprint_held = false
@@ -177,9 +188,15 @@ func _physics_process(delta: float) -> void:
 	var target_v := Vector3.ZERO
 	if has_dir:
 		target_v = wish.normalized() * inp_dir.length() * speed
-	velocity.x = move_toward(velocity.x, target_v.x, ACCEL * delta)
-	velocity.z = move_toward(velocity.z, target_v.z, ACCEL * delta)
-	if not is_on_floor():
+	var no_ar := not is_on_floor()
+	if not no_ar:
+		velocity.x = move_toward(velocity.x, target_v.x, ACCEL * delta)
+		velocity.z = move_toward(velocity.z, target_v.z, ACCEL * delta)
+	elif moving:
+		# no ar só o analógico muda a direção, devagar; sem analógico o pulo segue em linha reta
+		velocity.x = move_toward(velocity.x, target_v.x, AIR_ACCEL * delta)
+		velocity.z = move_toward(velocity.z, target_v.z, AIR_ACCEL * delta)
+	if no_ar:
 		velocity.y -= GRAVITY * delta
 	elif jump_pending and posture_state == 0:
 		velocity.y = posture.jump_velocity
@@ -188,7 +205,11 @@ func _physics_process(delta: float) -> void:
 
 	# corpo: segue o movimento; ao mirar ou atirar, gira para a direção da mira
 	var facing := body_yaw
-	if fire_held or aim_on:
+	if no_ar:
+		# no ar o corpo não segue a câmera: só o analógico vira o boneco
+		if moving:
+			facing = atan2(-wish.x, -wish.z)
+	elif fire_held or aim_on:
 		facing = yaw
 	elif has_dir:
 		facing = atan2(-wish.x, -wish.z)
@@ -226,7 +247,7 @@ func on_button(id: String, down: bool) -> void:
 				sprint_toggle = not sprint_toggle
 			sprint_held = sprint_toggle
 		"jump":
-			if down:
+			if down and not _iniciar_pulo_janela():
 				if posture_state == 1:
 					set_posture(0)          # agachado: levanta e pula
 				jump_pending = true
@@ -572,6 +593,8 @@ func velocidade_corrida() -> float:
 func equipar(arma: WeaponConfig) -> void:
 	if arma == null:
 		return
+	if muralha_ghost != null:
+		_toggle_muralha_preview()     # uma arma escolhida no arsenal tira a prévia da parede
 	var nova := arma.duplicate() as WeaponConfig
 	nova.mira_atual = nova.mira_padrao
 	var alvo := SLOT_DIREITA if nova.is_pistol else _slot_arma_longa()
@@ -676,6 +699,7 @@ func _toggle_muralha_preview() -> void:
 	muralha_ghost = Muralha.new()
 	muralha_ghost.setup(true)
 	get_parent().add_child(muralha_ghost)
+	_tira_arma_da_mao()           # parede na mão: sem arma (a arma da mão vai para o slot)
 
 
 ## Posição da muralha: o raio da câmera (centro da tela) até a parede ou o chão, com a distância limitada entre o mínimo
@@ -704,7 +728,7 @@ func _muralha_aim() -> Transform3D:
 func _update_muralha_preview() -> void:
 	if muralha_ghost == null:
 		return
-	_muralha_xf = _muralha_aim()
+	_muralha_xf = _afastar_das_muralhas(_muralha_aim())
 	muralha_ghost.global_transform = _muralha_xf
 	_muralha_ok = _muralha_can_place(_muralha_xf)
 	muralha_ghost.set_valid(_muralha_ok)
@@ -718,7 +742,7 @@ func _muralha_can_place(xf: Transform3D) -> bool:
 		sq.shape = p["shape"]
 		# a base encosta no chão: sobe 5 cm para o contato com o chão não contar como obstáculo
 		sq.transform = Transform3D(p["xf"].basis, p["xf"].origin + Vector3(0.0, 0.05, 0.0))
-		sq.collision_mask = 1 | 2 | Muralha.LAYER
+		sq.collision_mask = 1 | 2     # as muralhas podem ficar uma dentro da outra (não bloqueiam a prévia)
 		sq.exclude = [get_rid()]
 		if not space.intersect_shape(sq, 1).is_empty():
 			return false
@@ -734,10 +758,98 @@ func _confirm_muralha() -> void:
 	get_parent().add_child(m)
 	muralhas.append(m)
 	m.destruida.connect(_muralha_quebrou)
-	if muralhas.size() > MURALHA_LIMITE:
-		var old = muralhas.pop_front()      # a sexta some: sai a primeira que foi colocada
-		old.queue_free()
 	# a prévia continua selecionada: a próxima colocação sai sem tocar em MURO de novo (MURO desliga)
+
+
+## Muralhas podem ser empilhadas: a nova nasce a 0,40 m da mais próxima, afastada na direção de quem coloca.
+func _afastar_das_muralhas(xf: Transform3D) -> Transform3D:
+	var p := xf.origin
+	var longe := -xf.basis.z          # o +Z da muralha aponta para o jogador: -Z aponta para longe dele
+	longe.y = 0.0
+	if longe.length() < 0.001:
+		longe = Vector3(0.0, 0.0, -1.0)
+	longe = longe.normalized()
+	for _k in 20:
+		var perto: Muralha = null
+		var dmin := Muralha.FOLGA_EMPILHAR
+		for m in muralhas:
+			var mm := m as Muralha
+			if mm == null:
+				continue
+			var d := Vector2(p.x - mm.global_position.x, p.z - mm.global_position.z).length()
+			if d < dmin:
+				dmin = d
+				perto = mm
+		if perto == null:
+			break
+		var de := Vector3(p.x - perto.global_position.x, 0.0, p.z - perto.global_position.z)
+		var dir := de.normalized() if de.length() > 0.001 else longe
+		p = Vector3(perto.global_position.x, p.y, perto.global_position.z) + dir * Muralha.FOLGA_EMPILHAR
+	return Transform3D(xf.basis, p)
+
+
+## Parede na mão: a arma da mão vai para o seu slot e o PUNHO fica na mão (sem arma).
+func _tira_arma_da_mao() -> void:
+	if sem_arma():
+		return
+	for i in weapons.size():
+		var w := weapons[i] as WeaponConfig
+		if w != null and w.punho:
+			pegar_do_slot(i)
+			return
+
+
+## Pular janela: perto da janela de uma muralha (inclusive a parede de proteção), o pulo passa por cima do peitoril
+## e cai do outro lado. Se a janela está fechada, ela abre. Devolve true se o pulo pela janela começou.
+func _iniciar_pulo_janela() -> bool:
+	if _vault_t > 0.0 or not is_on_floor() or knocked or posture_state == 2:
+		return false
+	var melhor: Muralha = null
+	var melhor_z := VAULT_REACH
+	var local_melhor := Vector3.ZERO
+	for m in muralhas:
+		var mm := m as Muralha
+		if mm == null:
+			continue
+		var local := mm.global_transform.affine_inverse() * global_position
+		if absf(local.x) > Muralha.WINDOW_W / 2.0 + 0.6 or absf(local.z) > melhor_z:
+			continue
+		melhor = mm
+		melhor_z = absf(local.z)
+		local_melhor = local
+	if melhor == null:
+		return false
+	var lado := 1.0 if local_melhor.z >= 0.0 else -1.0     # de que lado da parede está o jogador (+Z = lado de dentro da curva)
+	var x_pulo := clampf(local_melhor.x, -Muralha.WINDOW_W / 2.0, Muralha.WINDOW_W / 2.0)
+	var outro := melhor.global_transform * Vector3(x_pulo, 0.0, -lado * 1.4)
+	_vault_ini = global_position
+	_vault_fim = Vector3(outro.x, global_position.y, outro.z)
+	_vault_chao = global_position.y
+	if not melhor.window_open():
+		melhor.toggle_window()
+	velocity = Vector3.ZERO
+	jump_pending = false
+	_vault_t = 0.0001
+	return true
+
+
+## Um quadro do pulo pela janela: anda do início ao fim e sobe num arco de VAULT_HEIGHT, com a animação de pulo.
+func _passo_vault(delta: float) -> void:
+	_vault_t += delta
+	var k := clampf(_vault_t / VAULT_TIME, 0.0, 1.0)
+	var pos := _vault_ini.lerp(_vault_fim, k)
+	pos.y = _vault_chao + 4.0 * VAULT_HEIGHT * k * (1.0 - k)
+	global_position = pos
+	velocity = Vector3.ZERO
+	var dir := Vector3(_vault_fim.x - _vault_ini.x, 0.0, _vault_fim.z - _vault_ini.z)
+	if dir.length() > 0.001:
+		body_yaw = atan2(-dir.x, -dir.z)
+		rotation.y = body_yaw
+	_anim.visible = not cam_rig.first_person
+	_anim.update(0.0, true, false, 0.0, false, false, false)
+	if k >= 1.0:
+		_vault_t = 0.0
+		velocity = Vector3.ZERO
 
 
 func _muralha_quebrou(m: Muralha) -> void:

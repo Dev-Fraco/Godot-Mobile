@@ -420,7 +420,7 @@ func _draw() -> void:
 ## Na mira (primeira pessoa) só ficam MIRAR e ATIRAR; os outros botões somem.
 func _button_visible(id: String) -> bool:
 	if player != null and player.cam_rig != null and player.cam_rig.first_person:
-		return id == "aim" or id == "fire"
+		return id == "aim" or id == "fire" or id.begins_with("arma")
 	if id == "estante":
 		return player != null and player.estante_proxima() != null
 	return true

@@ -61,7 +61,11 @@ func _run() -> void:
 	jogador._toggle_muralha_preview()
 	_check("MURO de novo desliga a prévia", jogador.muralha_ghost == null)
 
-	# 2) tiro acerta a parede: dano azul e vida descontada
+	# 2) tiro acerta a parede: dano azul e vida descontada (com MURO desligado, uma arma volta para a mão)
+	for i in jogador.weapons.size():
+		if jogador.weapons[i] != null and not (jogador.weapons[i] as WeaponConfig).punho:
+			jogador.pegar_do_slot(i)
+			break
 	var parede: Muralha = jogador.muralhas[0]
 	var textos: Array = []
 	jogador.parede_atingida.connect(func(pos: Vector2, texto: String) -> void: textos.append(texto))

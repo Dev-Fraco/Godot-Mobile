@@ -1,5 +1,5 @@
 extends SceneTree
-## Teste (headless): muralha se coloca em qualquer canto, a hora que quiser; limite de 5 (a sexta tira a primeira).
+## Teste (headless): muralha se coloca em qualquer canto, a hora que quiser; não há limite de quantas (são empilháveis).
 ## Rodar: godot --headless --path . -s res://tests/muralha_colocacao_test.gd
 
 var _failed := 0
@@ -50,7 +50,7 @@ func _run() -> void:
 		var ok := await _coloca(p, pt[1], pt[2])
 		_check("coloca a muralha: %s" % pt[0], ok and p.muralhas.size() > 0 and p.muralhas.back().is_inside_tree())
 
-	# 2) limite de 5: a sexta tira a primeira
+	# 2) sem limite: a sexta também fica de pé
 	p.muralhas.clear()
 	for m in main.get_children():
 		if m is Muralha:
@@ -63,9 +63,8 @@ func _run() -> void:
 	for k in 6:
 		await _coloca(p, pos_list[k], 0.0)
 		colocadas.append(p.muralhas.back() if p.muralhas.size() > 0 else null)
-	_check("limite de 5 muralhas ativas", p.muralhas.size() == 5, "n=%d" % p.muralhas.size())
-	_check("a sexta tira a primeira colocada", colocadas[0] != null and not is_instance_valid(colocadas[0]) or colocadas[0] == null)
-	_check("a segunda continua de pé (é a mais antiga agora)", p.muralhas.size() > 0 and p.muralhas[0] == colocadas[1])
+	_check("sem limite: seis muralhas de pé", p.muralhas.size() == 6, "n=%d" % p.muralhas.size())
+	_check("a primeira continua de pé", colocadas[0] != null and is_instance_valid(colocadas[0]) and p.muralhas[0] == colocadas[0])
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

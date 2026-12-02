@@ -21,11 +21,13 @@ const RISE_TIME := 0.45
 const INTERACT_RANGE := 4.5
 const MIN_DIST := 2.2       # as pontas têm 1,6 m: mais perto que isso batem no próprio jogador
 const MAX_DIST := 30.0      # alcance para colocar: mira em qualquer canto (até 30 m)
+const FOLGA_EMPILHAR := 0.4 # cada muralha nova nasce a 0,40 m da mais próxima (podem ser empilhadas)
 const LAYER := 16           # mesma camada do gel: tiro, câmera e movimento já a consideram
-const RAMPA_INCLINACAO := 80.0   # graus: a face da rampa ao lado da janela
+const RAMPA_INCLINACAO := 60.0   # graus: a face da rampa, dentro da curva (lado do jogador), ao lado da janela
 const RAMPA_ALTURA := 1.2
 const RAMPA_LARGURA := 0.4       # ao longo da parede, colada na lateral da janela
 const HP_MAX := 700.0       # vida de cada muralha: cada tiro tira o dano da arma; em zero, ela quebra
+const PEDACOS_TOTAL := 12  # quantos pedaços da parede saem (caindo) até ela quebrar de vez
 
 signal destruida(muralha: Muralha)
 
@@ -37,6 +39,8 @@ var _pieces: Array = []     # [{shape: BoxShape3D, xf: Transform3D}] para checar
 var _open := false
 var hp := HP_MAX
 var _dano_visual := 0.0      # fração de dano mostrada (anima até a fração real da vida)
+var _blocos: Array = []      # pedaços da parede: {mesh, body}; cada um pode cair quando a parede perde vida
+var _pedacos_saidos := 0
 
 
 ## Deslocamento do U no ponto s (-WIDTH/2 .. +WIDTH/2): reto no centro, curvo nas pontas.
@@ -106,10 +110,13 @@ func _add_piece(mid: Vector3, yaw: float, length: float, y0: float, y1: float) -
 	var size := Vector3(length, y1 - y0, THICK)
 	var pos := Vector3(mid.x, (y0 + y1) / 2.0, mid.z)
 	var xf := Transform3D(Basis(Vector3.UP, yaw), pos)
-	_visuals.add_child(_mesh(size, xf))
+	var mi := _mesh(size, xf)
+	_visuals.add_child(mi)
 	_pieces.append({"shape": _box(size), "xf": xf})
+	var corpo: StaticBody3D = null
 	if not ghost:
-		_add_body(xf, size, self)
+		corpo = _add_body(xf, size, self)
+	_blocos.append({"mesh": mi, "body": corpo})
 
 
 ## Rampa de 80° encostada na parede, ao lado da janela (lado direito, do lado de fora, em -Z).
@@ -136,6 +143,7 @@ func _add_rampa() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _stone()
+	mi.rotation.y = PI          # a rampa vai para o lado de dentro da curva (+Z), à esquerda da janela
 	_visuals.add_child(mi)
 	if not ghost:
 		var pontos := PackedVector3Array(a + b)
@@ -144,6 +152,7 @@ func _add_rampa() -> void:
 		var corpo := StaticBody3D.new()
 		corpo.collision_layer = LAYER
 		corpo.collision_mask = 0
+		corpo.rotation.y = PI
 		corpo.set_meta("muralha", self)
 		var cs := CollisionShape3D.new()
 		cs.shape = forma
@@ -184,7 +193,7 @@ func _add_leaf(hinge: Vector3, side: float) -> void:
 	_leaves.append(pivot)
 
 
-func _add_body(xf: Transform3D, size: Vector3, parent: Node3D) -> void:
+func _add_body(xf: Transform3D, size: Vector3, parent: Node3D) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER
 	body.collision_mask = 0
@@ -194,6 +203,7 @@ func _add_body(xf: Transform3D, size: Vector3, parent: Node3D) -> void:
 	cs.shape = _box(size)
 	body.add_child(cs)
 	parent.add_child(body)
+	return body
 
 
 func _mesh(size: Vector3, xf: Transform3D, mat: Material = null) -> MeshInstance3D:
@@ -231,8 +241,40 @@ func take_damage(dmg: float) -> void:
 		return
 	hp -= dmg
 	_animar_dano()
+	_quebrar_pedacos()
 	if hp <= 0.0:
 		_quebrar()
+
+
+## Pedaços saem da parede conforme ela perde vida: cada um cai e deixa um buraco, por onde se vê o outro lado.
+func _quebrar_pedacos() -> void:
+	var perdida := 1.0 - clampf(hp / HP_MAX, 0.0, 1.0)
+	var alvo := int(floor(perdida * float(PEDACOS_TOTAL)))
+	while _pedacos_saidos < alvo and not _blocos.is_empty():
+		var i := randi() % _blocos.size()
+		var b: Dictionary = _blocos[i]
+		_blocos.remove_at(i)
+		_pedacos_saidos += 1
+		_soltar_pedaco(b)
+
+
+func _soltar_pedaco(b: Dictionary) -> void:
+	var mi := b["mesh"] as MeshInstance3D
+	var corpo := b["body"] as StaticBody3D
+	if corpo != null:
+		corpo.queue_free()          # o pedaço deixa de bloquear tiro e passagem
+	if not is_instance_valid(mi):
+		return
+	var caido := mi.duplicate() as MeshInstance3D
+	get_parent().add_child(caido)
+	caido.global_transform = mi.global_transform
+	mi.queue_free()                 # o buraco na parede
+	var fim := caido.global_position + Vector3(randf_range(-0.6, 0.6), -4.0, randf_range(-0.4, 0.4))
+	var girar := caido.rotation + Vector3(randf_range(-1.5, 1.5), randf_range(-0.6, 0.6), randf_range(-1.5, 1.5))
+	var t := caido.create_tween().set_parallel(true)
+	t.tween_property(caido, "global_position", fim, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(caido, "rotation", girar, 1.1)
+	get_tree().create_timer(1.2).timeout.connect(caido.queue_free)
 
 
 ## Desgaste visual acompanha a vida: a fração de dano sobe com um retorno suave (só visual).

@@ -75,7 +75,8 @@ func _process(delta: float) -> void:
 	if not _chao_pronto:
 		_chao_y = target.global_position.y
 		_chao_pronto = true
-	var no_ar := target is CharacterBody3D and not (target as CharacterBody3D).is_on_floor()
+	var pulando = target.get("_vault_t")
+	var no_ar := target is CharacterBody3D and (not (target as CharacterBody3D).is_on_floor() or (pulando != null and float(pulando) > 0.0))
 	if not no_ar:
 		_chao_y = lerpf(_chao_y, target.global_position.y, clampf(delta * 8.0, 0.0, 1.0))
 	global_position = Vector3(target.global_position.x, _chao_y + HEIGHT, target.global_position.z)

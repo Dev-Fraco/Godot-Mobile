@@ -67,9 +67,13 @@ void fragment() {
 	// rachaduras: cada trinca aparece quando o dano passa do limiar dela (propagação progressiva)
 	vec4 rach = texture(rachaduras, uv * 0.5);
 	if (rachadura_on) {
-		// a trinca tem largura visível e escurece forte: aparece por inteiro com o dano
-		float linha = smoothstep(0.15, 0.55, rach.g) * step(rach.r, dano) * rachadura_intensidade;
+		// trincas mais grossas com o dano; as que acabam de aparecer brilham e pulsam (animadas)
+		float corte = mix(0.5, 0.2, dano);
+		float linha = smoothstep(corte, corte + 0.3, rach.g) * step(rach.r, dano) * rachadura_intensidade;
+		float recente = step(dano - 0.12, rach.r) * step(rach.r, dano);
+		float pulso = 0.6 + 0.4 * sin(TIME * 5.0 + rach.r * 30.0);
 		cor *= 1.0 - linha * 0.9;
+		cor += vec3(0.55, 0.12, 0.04) * linha * recente * pulso * rachadura_intensidade;
 	}
 
 	// desgaste: escurecimento, sujeira e lascas proporcionais à vida perdida

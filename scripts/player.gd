@@ -85,7 +85,7 @@ var body_yaw := 0.0
 var locked := false      # travamento magnético ativo sobre um alvo
 var cam_rig: CameraRig
 var gel_walls: Array = []
-## Muralha em U (estilo gelo): implantadas (até MAX_MURALHAS) e a prévia que aparece antes de implantar.
+## Muralha em U (estilo gelo): implantadas (até MAX_MURALHAS; a nova tira a mais antiga) e a prévia antes de implantar.
 const MAX_MURALHAS := 3
 var muralhas: Array = []
 var muralha_ghost: Muralha = null
@@ -767,8 +767,8 @@ func _update_muralha_preview() -> void:
 		return
 	_muralha_xf = _afastar_das_muralhas(_muralha_aim())
 	muralha_ghost.global_transform = _muralha_xf
-	# com MAX_MURALHAS de pé, a prévia fica inválida (vermelha) e não implanta
-	_muralha_ok = muralhas.size() < MAX_MURALHAS and _muralha_can_place(_muralha_xf)
+	# com MAX_MURALHAS de pé, a nova troca a mais antiga: a prévia só depende de caber no lugar
+	_muralha_ok = _muralha_can_place(_muralha_xf)
 	muralha_ghost.set_valid(_muralha_ok)
 
 
@@ -790,6 +790,11 @@ func _muralha_can_place(xf: Transform3D) -> bool:
 func _confirm_muralha() -> void:
 	if not _muralha_ok:
 		return
+	# com MAX_MURALHAS de pé, a quarta tira a primeira (a mais antiga) e ela desaparece
+	while muralhas.size() >= MAX_MURALHAS:
+		var antiga := muralhas.pop_front() as Muralha
+		if is_instance_valid(antiga):
+			antiga.queue_free()
 	var m := Muralha.new()
 	m.setup(false)
 	m.global_transform = _muralha_xf

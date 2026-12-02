@@ -1,6 +1,6 @@
 extends SceneTree
 ## Teste (headless): muralha se coloca em qualquer canto, a hora que quiser. Limite de MAX_MURALHAS (3) de pé ao mesmo
-## tempo: a quarta não fica pronta para implantar (prévia vermelha) até uma cair; depois cabe outra.
+## tempo: ao colocar a quarta, a primeira (a mais antiga) desaparece e continuam três.
 ## Rodar: godot --headless --path . -s res://tests/muralha_colocacao_test.gd
 
 var _failed := 0
@@ -64,27 +64,24 @@ func _run() -> void:
 		var ok := await _coloca(p, pt[1], pt[2])
 		_check("coloca a muralha: %s" % pt[0], ok and p.muralhas.size() == 1 and p.muralhas.back().is_inside_tree())
 
-	# 2) limite: três de pé; a quarta não entra; uma cai e a quarta cabe
+	# 2) limite: três de pé; a quarta entra e a primeira (a mais antiga) desaparece; continuam três
 	await _limpa(main, p)
 	var pos_list := [Vector3(-30, 0, 18), Vector3(-20, 0, 18), Vector3(-10, 0, 18), Vector3(10, 0, 18)]    # 10 m entre si: cada uma cabe sem encostar
 	for k in 3:
 		await _coloca(p, pos_list[k], 0.0)
 	_check("três muralhas ficam de pé", p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
 	var primeira: Muralha = p.muralhas[0]
+	var segunda: Muralha = p.muralhas[1]
 
 	var quarta_pronta := await _coloca(p, pos_list[3], 0.0)
-	_check("a quarta não fica pronta para implantar (prévia vermelha)", not quarta_pronta and not p._muralha_ok)
-	_check("continua com três muralhas", p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
-
-	# uma cai (como ao quebrar: sinal destruida e a parede some)
-	primeira.destruida.emit(primeira)
-	primeira.queue_free()
+	_check("a quarta fica pronta para implantar (a prévia continua válida)", quarta_pronta)
+	_check("com a quarta, continuam três muralhas", p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
+	_check("a primeira (mais antiga) sai da lista", not p.muralhas.has(primeira))
 	await physics_frame
 	await physics_frame
-	_check("depois da queda, a lista tem duas", p.muralhas.size() == 2, "n=%d" % p.muralhas.size())
-
-	var quarta_cabe := await _coloca(p, pos_list[3], 0.0)
-	_check("depois da queda, a quarta cabe", quarta_cabe and p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
+	_check("a primeira desaparece da cena", not is_instance_valid(primeira))
+	_check("a segunda continua de pé e agora é a mais antiga", is_instance_valid(segunda) and p.muralhas[0] == segunda)
+	_check("a quarta é a última da lista e está na cena", p.muralhas.back().is_inside_tree())
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

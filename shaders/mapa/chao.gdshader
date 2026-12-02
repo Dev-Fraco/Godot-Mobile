@@ -5,6 +5,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // A borda é deslocada por ruído, então a transição não tem linha reta.
 
 uniform sampler2D pesos : filter_linear, repeat_disable;
+uniform sampler2D rastro : filter_linear, repeat_disable;   // pegadas: 1 onde alguém pisou (mesma área do mapa de pesos)
 uniform vec2 origem = vec2(-60.0, -50.0);
 uniform vec2 tamanho = vec2(120.0, 100.0);
 uniform vec3 cor_a0 : source_color = vec3(0.11, 0.19, 0.07);
@@ -215,6 +216,10 @@ void fragment() {
 	if (w.g > 0.001) { somar(1, w.g, T, B, uvf, escala1, cor_a1, cor_b1, relevo1, col, rug, nor); }
 	if (w.b > 0.001) { somar(2, w.b, T, B, uvf, escala2, cor_a2, cor_b2, relevo2, col, rug, nor); }
 	if (w.a > 0.001) { somar(3, w.a, T, B, uvf, escala3, cor_a3, cor_b3, relevo3, col, rug, nor); }
+	// pisada: a grama vira terra no pé; terra e concreto escurecem onde foram pisados
+	float pe = texture(rastro, uvz).r;
+	col = mix(col, cor_a1 * 0.85, pe * w.r * 0.9);
+	col *= 1.0 - pe * (0.35 * w.g + 0.2 * (w.b + w.a));
 	ALBEDO = col;
 	ROUGHNESS = rug;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nor), 0.0)).xyz);

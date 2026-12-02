@@ -24,7 +24,9 @@ func _ready() -> void:
 	layer.add_child(hud)
 	hud.bind(player)
 	hud.set_squad([])
-	hud.config_requested.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/settings.tscn"))
+	hud.config_requested.connect(func() -> void:
+		get_node("/root/Settings").cena_de_volta = scene_file_path
+		get_tree().change_scene_to_file("res://scenes/settings.tscn"))
 	player.arsenal_pedido.connect(_abrir_arsenal.bind(layer, hud, player))
 	var st := get_node("/root/Settings")
 	if st.open_hud_edit:

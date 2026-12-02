@@ -203,7 +203,7 @@ func _build_botoes() -> void:
 	voltar.focus_mode = Control.FOCUS_NONE
 	voltar.pressed.connect(func() -> void:
 		_st.save_file()
-		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+		get_tree().change_scene_to_file(_st.cena_de_volta))
 	_place(voltar, BTN_VOLTAR[0], BTN_VOLTAR[1], BTN_VOLTAR[2], BTN_VOLTAR[3])
 
 

@@ -40,6 +40,8 @@ var perfil := "EQUILIBRADO"
 var precision_mode := 0
 ## Pedido do menu: abrir a cena principal já no modo de edição do HUD.
 var open_hud_edit := false
+## Tela para onde o botão VOLTAR dos ajustes leva (quem abriu os ajustes escolhe).
+var cena_de_volta := "res://scenes/lobby.tscn"
 
 
 func _ready() -> void:

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Teste (headless): atraso de 0,3 s da Desert Eagle; snipers só atiram com a mira aberta e recarregam depois de
 ## cada tiro; PUNHO = sem arma (não atira, corre 20% mais rápido); clicar num slot troca a arma da mão e fecha a
-## prévia da muralha; espingardas acertam o bot a 25 m; distância escrita em cima do bot.
+## prévia da muralha; espingardas acertam o bot de perto; distância escrita em cima do bot.
 ## Rodar: godot --headless --path . -s res://tests/acoes_armas_test.gd
 
 var _failed := 0
@@ -134,12 +134,12 @@ func _run() -> void:
 	jog.on_button("arma%d" % (_slot_com(jog, true) + 1), true)
 	_check("clicar no slot do punho fica sem arma", jog.sem_arma())
 
-	# 5) espingardas acertam o bot a 25 m (pelo menos um pellet em média por tiro)
+	# 5) espingardas acertam o bot a 5 m (pelo menos um pellet em média por tiro); alcance e mira: espingarda_alcance_test
 	for arquivo in ["res://resources/armas/espingarda_automatica.tres", "res://resources/armas/espingarda_bomba.tres"]:
 		var arma := load(arquivo) as WeaponConfig
 		jog.equipar(arma)
 		jog.aim_on = false
-		jog.global_position = Vector3(bot.global_position.x, 0.0, bot.global_position.z + 25.0)
+		jog.global_position = Vector3(bot.global_position.x, 0.0, bot.global_position.z + 5.0)
 		await _mira(jog, bot.global_position + Vector3(0, 1.2, 0))
 		var pellets := 0
 		for k in 10:
@@ -151,7 +151,7 @@ func _run() -> void:
 			jog._try_fire()
 			pellets += bot.hits_taken - acertos
 		var media := float(pellets) / 10.0
-		_check("%s: acerta o bot a 25 m" % arma.weapon_name, media >= 1.0, "média=%.1f pellets/tiro" % media)
+		_check("%s: acerta o bot a 5 m" % arma.weapon_name, media >= 1.0, "média=%.1f pellets/tiro" % media)
 
 	# 6) distância escrita em cima do bot
 	jog.global_position = Vector3(bot.global_position.x, 0.0, bot.global_position.z + 12.3)

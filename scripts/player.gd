@@ -11,6 +11,7 @@ signal arsenal_pedido          # o jogador apertou ARSENAL perto de uma estante 
 const MAX_HP := 200.0
 const RANGE := 150.0
 const ACCEL := 22.0
+const CORRIDA_GIRO := 8.0                # rad/s: a direção da corrida gira até ~460°/s (virar a câmera depressa não para o boneco)
 const GRAVITY := 14.0
 const MEDKIT_TIME := 5.0
 const INHALE_TIME := 2.0
@@ -190,7 +191,9 @@ func _physics_process(delta: float) -> void:
 	if has_dir:
 		target_v = wish.normalized() * inp_dir.length() * speed
 	var no_ar := not is_on_floor()
-	if not no_ar:
+	if not no_ar and sprinting:
+		_girar_corrida(target_v, delta)     # corrida no chão: a direção gira, o módulo não zera no meio do giro
+	elif not no_ar:
 		velocity.x = move_toward(velocity.x, target_v.x, ACCEL * delta)
 		velocity.z = move_toward(velocity.z, target_v.z, ACCEL * delta)
 	elif moving:
@@ -259,7 +262,9 @@ func on_button(id: String, down: bool) -> void:
 			if down:
 				set_posture(0 if posture_state == 2 else 2)
 		"aim":
-			if down:
+			if down and not arma_pode_mirar():
+				pass    # espingarda: sem mira, o botão não faz nada
+			elif down:
 				if not aim_on:
 					# mirar liga já ao pressionar (cancela a corrida)
 					aim_on = true
@@ -456,6 +461,10 @@ func _projetil(origem: Vector3, ate: Vector3, cam: Camera3D) -> void:
 		(col as GelWall).take_damage(weapon.damage)
 		return
 	if col.has_meta("target"):
+		# espingarda: a distância é a do personagem (a câmera fica atrás dele). Quanto mais longe, menos projéteis
+		# acertam; além do alcance efetivo, nenhum acerta
+		if randf() > weapon.chance_de_acerto(global_position.distance_to(hit.position)):
+			return
 		var tgt := col.get_meta("target") as Target
 		var region: String = col.get_meta("region")
 		var dmg := dano_da_regiao(region)
@@ -570,6 +579,11 @@ func _trocar_mao(nova: WeaponConfig) -> void:
 	mag = am[0]
 	reserve = am[1]
 	sight_index = 0 if weapon.punho else weapon.mira_atual
+	if aim_on and not weapon.pode_mirar:
+		aim_on = false          # arma sem mira (espingarda): a mira sai junto com a arma da mão
+		_aim_holding = false
+		_aim_cycled = false
+		cam_rig.fov_target = fov_da_camera()
 	reloading = false
 	fire_cd = 0.3     # tempo para sacar a arma (ou guardar)
 	if aim_on:
@@ -581,6 +595,28 @@ func _trocar_mao(nova: WeaponConfig) -> void:
 ## Sem arma (PUNHO na mão): não atira nem recarrega.
 func sem_arma() -> bool:
 	return weapon != null and weapon.punho
+
+
+## Se a arma da mão aceita mira (espingardas não: o botão MIRAR some e atiram só pelo quadril).
+func arma_pode_mirar() -> bool:
+	return weapon != null and weapon.pode_mirar
+
+
+## Corrida no chão: a direção da velocidade gira aos poucos (CORRIDA_GIRO) e só o módulo vai ao alvo. Antes, cada eixo
+## andava com ACCEL: um giro de 180° da câmera passava por velocidade zero e o boneco parava de correr.
+func _girar_corrida(alvo_v: Vector3, delta: float) -> void:
+	var alvo := Vector2(alvo_v.x, alvo_v.z)
+	var atual := Vector2(velocity.x, velocity.z)
+	if alvo.length_squared() < 0.000001:
+		velocity.x = move_toward(velocity.x, 0.0, ACCEL * delta)
+		velocity.z = move_toward(velocity.z, 0.0, ACCEL * delta)
+		return
+	var modulo := move_toward(atual.length(), alvo.length(), ACCEL * delta)
+	var dir := atual.normalized() if atual.length_squared() > 0.0001 else alvo.normalized()
+	var passo := clampf(dir.angle_to(alvo.normalized()), -CORRIDA_GIRO * delta, CORRIDA_GIRO * delta)
+	dir = dir.rotated(passo)
+	velocity.x = dir.x * modulo
+	velocity.z = dir.y * modulo
 
 
 ## Velocidade da corrida: 20% maior sem arma.
@@ -633,7 +669,7 @@ func _slot_arma_longa() -> int:
 
 ## Monta uma mira (2x, 4x ou 8x) na arma da mão. Com a mão vazia (PUNHO), não monta.
 func equipar_mira(mira: ScopeConfig) -> bool:
-	if mira == null or sem_arma():
+	if mira == null or sem_arma() or not weapon.pode_mirar:
 		return false
 	weapon.mira_atual = mira.ampliacao
 	sight_index = mira.ampliacao

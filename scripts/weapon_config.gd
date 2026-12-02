@@ -21,6 +21,10 @@ extends Resource
 ## Projéteis por tiro (1 = bala única; espingardas têm vários) e abertura do cone de dispersão, em graus (meio-ângulo).
 @export var projeteis := 1
 @export var dispersao_graus := 0.0
+## Alcance efetivo, em metros, medido a partir do personagem (0 = o alcance padrão do jogo). Passou dele, o projétil não acerta nada.
+@export var alcance_efetivo := 0.0
+## Espingardas: até esta distância todo projétil que chega ao alvo acerta. Depois, a chance cai até zero no alcance efetivo.
+@export var queda_a_partir := 6.0
 ## Tempo entre apertar o gatilho e sair o primeiro tiro (segundos). Zero = imediato.
 @export var atraso_inicial := 0.0
 ## Tempo de recarga (segundos). Usado pela recarga normal e pela recarga após cada tiro.
@@ -35,6 +39,8 @@ extends Resource
 @export var punho := false
 ## Mira que vem montada: 0 sem mira, 2 = 2x, 3 = 4x, 4 = 8x. Snipers vêm com 8x.
 @export var mira_padrao := 0
+## Sem mira (espingardas): o botão MIRAR some e a arma atira só pelo quadril, sem mira montada.
+@export var pode_mirar := true
 ## Mira montada agora (vale só para a cópia da arma que está equipada).
 var mira_atual := 0
 ## Modelo 3D da arma (GLB) e ícone (silhueta branca para o HUD).
@@ -55,6 +61,17 @@ const CATALOGO := [
 	"res://resources/armas/sniper.tres",
 	"res://resources/armas/sniper_material.tres",
 ]
+
+
+## Chance de um projétil que chega ao alvo a essa distância acertar: 1 até queda_a_partir, cai em linha reta e vira 0
+## no alcance efetivo. Sem alcance efetivo (0), sempre 1.
+func chance_de_acerto(distancia: float) -> float:
+	if alcance_efetivo <= 0.0 or distancia <= queda_a_partir:
+		return 1.0
+	var faixa := alcance_efetivo - queda_a_partir
+	if faixa <= 0.0:
+		return 1.0 if distancia < alcance_efetivo else 0.0
+	return clampf((alcance_efetivo - distancia) / faixa, 0.0, 1.0)
 
 
 ## Caixa que envolve todas as malhas de um modelo, medida no espaço do nó base (para encaixar a arma na mão ou na estante).

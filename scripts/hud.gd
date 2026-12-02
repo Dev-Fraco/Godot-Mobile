@@ -419,6 +419,9 @@ func _draw() -> void:
 ## Estilo dos botões: fundo azul-petróleo translúcido, borda clara; apertado vira âmbar.
 ## Na mira (primeira pessoa) só ficam MIRAR e ATIRAR; os outros botões somem.
 func _button_visible(id: String) -> bool:
+	# espingarda (sem mira): o botão MIRAR não aparece
+	if id == "aim" and player != null and not player.arma_pode_mirar():
+		return false
 	if player != null and player.cam_rig != null and player.cam_rig.first_person:
 		return id == "aim" or id == "fire" or id.begins_with("arma")
 	if id == "estante":

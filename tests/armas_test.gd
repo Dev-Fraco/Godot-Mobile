@@ -123,7 +123,13 @@ func _run() -> void:
 		jogador.aim_on = cfg.exige_mira     # sniper só atira com a mira aberta
 		jogador._try_fire()
 		_check("%s: atira" % cfg.weapon_name, jogador.shots_fired == antes_tiros + 1)
-		# espingarda solta vários projéteis: basta acertar pelo menos um
+		# espingarda solta vários projéteis, espalhados: em cinco tiros basta acertar pelo menos um
+		for k in 5:
+			jogador.fire_cd = 0.0
+			jogador.reloading = false
+			jogador.mag = 99
+			jogador._gatilho_t = 10.0
+			jogador._try_fire()
 		_check("%s: acerta o bot" % cfg.weapon_name, bot.hits_taken >= acertos_antes + 1, "acertos=%d" % bot.hits_taken)
 
 	# painel do arsenal: lista as dez armas e equipa a escolhida

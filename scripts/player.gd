@@ -204,6 +204,13 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	elif jump_pending and posture_state == 0:
 		velocity.y = posture.jump_velocity
+		# o pulo vai para onde a câmera (ou o analógico) aponta no clique: a velocidade e o corpo já seguem essa direção
+		# (sem isso, o pulo saía na direção antiga da corrida e o boneco deslizava)
+		if has_dir:
+			velocity.x = target_v.x
+			velocity.z = target_v.z
+			if not (aim_on or fire_held):
+				body_yaw = atan2(-wish.x, -wish.z)
 	jump_pending = false
 	move_and_slide()
 

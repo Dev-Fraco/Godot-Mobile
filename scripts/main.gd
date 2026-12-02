@@ -71,6 +71,9 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, 30.0, 0.0)
 	sun.shadow_enabled = get_node("/root/Settings").shadows_on
+	# sombra mais real: borda suave (desfoque) e mais clara. Sem isso, a borda fica serrilhada e preta.
+	sun.shadow_blur = 3.0
+	sun.shadow_opacity = 0.6
 	add_child(sun)
 
 

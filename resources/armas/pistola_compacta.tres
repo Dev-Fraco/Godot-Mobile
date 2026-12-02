@@ -8,7 +8,7 @@
 script = ExtResource("1")
 weapon_name = "Magnum"
 damage = 44.0
-fire_interval = 0.7
+fire_interval = 0.67
 magazine = 6
 reserve = 48
 is_pistol = true
@@ -24,5 +24,6 @@ atraso_inicial = 0.4
 tempo_recarga = 2.0
 recarga_apos_cada_tiro = false
 sai_da_mira_na_recarga = false
+pode_mirar = false
 model = ExtResource("2")
 icon = ExtResource("3")

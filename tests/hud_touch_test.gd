@@ -56,6 +56,8 @@ func _run() -> void:
 		var id: String = b[0]
 		if id == "estante":
 			continue            # ARSENAL só aparece perto da estante (testado abaixo)
+		if id == "aim" and not hud._button_visible("aim"):
+			continue            # MIRAR some com espingarda e pistola na mão: é testado mais abaixo, com o rifle
 		_events.clear()
 		var pos := hud._center(id, size)
 		_touch(hud, pos, true)
@@ -109,6 +111,9 @@ func _run() -> void:
 	_touch(hud, p, true); _touch(hud, p, false)
 	_check("DEITAR de novo levanta", player.posture_state == 0)
 
+	# MIRAR só existe com uma arma que tem mira (o rifle): espingardas e pistolas não têm, e o botão some
+	player.equipar(load("res://resources/armas/rifle_assalto.tres"))
+	player.aim_on = false
 	var a := hud._center("aim", size)
 	_touch(hud, a, true); _touch(hud, a, false)
 	_check("MIRAR liga a mira", player.aim_on)
@@ -129,6 +134,7 @@ func _run() -> void:
 	_check("slot da esquerda troca a arma da mão pela do slot", player.weapon == na_esquerda or (na_esquerda == null and player.weapon == antes_da_mao2))
 	_check("a arma da mão vai para o slot da esquerda", na_esquerda == null or player.weapons[Player.SLOT_ESQUERDA] == antes_da_mao2)
 
+	player.equipar(load("res://resources/armas/rifle_assalto.tres"))   # a arma da mão mudou nos toques acima
 	player.mag = 5
 	var rl := hud._center("reload", size)
 	_touch(hud, rl, true); _touch(hud, rl, false)

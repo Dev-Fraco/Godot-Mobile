@@ -8,7 +8,7 @@
 script = ExtResource("1")
 weapon_name = "Sniper M-82"
 damage = 150.0
-fire_interval = 1.0
+fire_interval = 4.0
 magazine = 12
 reserve = 20
 is_pistol = false

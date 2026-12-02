@@ -9,7 +9,7 @@ extends Node3D
 const MODEL := "res://assets/characters/superhero_male/Superhero_Male_FullBody.gltf"
 const ANIM_LIB := "res://assets/animations/UAL1_Standard.glb"
 const XFADE := 0.15
-const PRONE_LIFT := 0.275      # na pose de bruços (Swim_Fwd) o corpo fica 27 cm abaixo do pé; sobe o modelo para encostar no chão
+const PRONE_LIFT := 0.275      # na pose de bruços (Swim_Idle) o corpo fica 27 cm abaixo do pé; sobe o modelo para encostar no chão
 const PRONE_FULL_SPEED := 2.5  # rastejar: 1 m/s dá escala 0,4 (melhor valor medido com tests/deslize_test.gd)
 ## Locomoção sem mistura entre clipes: misturar andar e trote faz o pé deslizar (os passos têm fases diferentes).
 ## Cada velocidade toca um clipe só, com a escala que faz o pé ficar parado no chão (medido em tests/deslize_test.gd):
@@ -93,9 +93,9 @@ func _build_tree() -> void:
 	sm.add_node("crouch", _ritmo(crouch))
 	sm.add_node("air", _clip("Jump_Loop"))
 	sm.add_node("down", _clip("Death01"))
-	# de bruços: Swim_Fwd (corpo deitado de frente); a velocidade controla o ritmo, 0 congela a pose
+	# de bruços: Swim_Idle (corpo deitado de bruços, parado no chão, sem o nado); a velocidade controla o ritmo, 0 congela a pose
 	var prone := AnimationNodeBlendTree.new()
-	prone.add_node("anim", _clip("Swim_Fwd"))
+	prone.add_node("anim", _clip("Swim_Idle"))
 	prone.add_node("ritmo", AnimationNodeTimeScale.new())
 	prone.connect_node("ritmo", 0, "anim")
 	prone.connect_node("output", 0, "ritmo")

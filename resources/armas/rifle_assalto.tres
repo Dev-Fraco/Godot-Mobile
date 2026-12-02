@@ -8,7 +8,7 @@
 script = ExtResource("1")
 weapon_name = "AR-15"
 damage = 44.0
-fire_interval = 0.7
+fire_interval = 0.15
 magazine = 30
 reserve = 120
 is_pistol = false

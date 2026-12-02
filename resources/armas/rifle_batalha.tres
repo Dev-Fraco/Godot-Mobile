@@ -8,7 +8,7 @@
 script = ExtResource("1")
 weapon_name = "Scar"
 damage = 35.0
-fire_interval = 0.3
+fire_interval = 0.15
 magazine = 32
 reserve = 100
 is_pistol = false

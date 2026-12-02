@@ -19,6 +19,10 @@ const MIRAS := {
 	3: {"png": "res://assets/hud/mira_4x.png", "tam": Vector2(1312, 1199), "centro": Vector2(656.0, 572.0), "raio": 372.0},   # 4x
 	4: {"png": "res://assets/hud/mira_8x.png", "tam": Vector2(1536, 1024), "centro": Vector2(765.0, 438.0), "raio": 340.0},   # 8x (sniper)
 }
+## Mira vermelha (ponto vermelho): a foto de 1024 px de largura, o ponto dela (px) e a largura da mira na tela.
+const TEXTURA_PONTO := preload("res://assets/hud/mira_ponto.png")
+const PONTO_ANCORA := Vector2(512.5, 264.6)
+const PONTO_LARGURA_TELA := 0.45
 var _texturas_mira := {}
 var _vista_zoom: SubViewport   # vista do mundo com o zoom da mira com foto (ativa só mirando com foto)
 var _cam_zoom: Camera3D        # câmera dessa vista: copia a câmera do jogador, com o campo de visão da ampliação
@@ -447,15 +451,13 @@ func _draw_aim_button(c: Vector2, r: float, a: float, pressed: bool) -> void:
 	draw_circle(c, 2.5, ic)
 
 
-## Mira na tela (primeira pessoa): anel, traços e ponto central; vermelho quando travada no alvo.
+## Mira vermelha (primeira pessoa, em todas as armas que têm mira): a foto assets/hud/mira_ponto.png, com o ponto
+## vermelho dela no centro da tela (onde a bala vai). Fica um pouco avermelhada quando travada no alvo.
 func _draw_scope(center: Vector2, size: Vector2) -> void:
-	var ring := size.y * 0.30
-	var ic := Color(1, 0.95, 0.9, 0.92)
-	draw_arc(center, ring, 0.0, TAU, 96, Color(0, 0, 0, 0.55), 5.0)
-	draw_arc(center, ring, 0.0, TAU, 96, ic, 2.0)
-	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
-		draw_line(center + d * (ring - 18.0), center + d * (ring + 18.0), ic, 2.0)
-	draw_circle(center, 2.5, Color(1, 0.15, 0.15) if player.locked else ic)
+	var tex := TEXTURA_PONTO
+	var escala := size.x * PONTO_LARGURA_TELA / float(tex.get_width())
+	var cor := Color(1.0, 0.6, 0.6) if player.locked else Color.WHITE
+	draw_texture_rect(tex, Rect2(center - PONTO_ANCORA * escala, tex.get_size() * escala), false, cor)
 
 
 ## Índice da ampliação com foto (2x ou 4x) quando mirando nela; -1 quando não há foto.

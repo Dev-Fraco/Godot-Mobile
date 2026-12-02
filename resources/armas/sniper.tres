@@ -8,7 +8,7 @@
 script = ExtResource("1")
 weapon_name = "G3-Sniper"
 damage = 80.0
-fire_interval = 0.9
+fire_interval = 8.0
 magazine = 12
 reserve = 25
 is_pistol = false

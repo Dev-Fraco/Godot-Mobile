@@ -8,7 +8,7 @@
 script = ExtResource("1")
 weapon_name = "Pump Shotgun"
 damage = 20.0
-fire_interval = 0.5
+fire_interval = 1.33
 magazine = 5
 reserve = 30
 is_pistol = false

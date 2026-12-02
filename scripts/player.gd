@@ -20,7 +20,7 @@ const SPAWN := Vector3(0.0, 0.0, 12.0)
 const INHALE_HEAL := 20.0
 const MEDKIT_HEAL := 75.0
 const INFINITE_AMMO := true         # munição infinita: o tiro não gasta o pente nem a reserva
-const ASSIST_CONE := 0.0436332   # 2,5 graus: cone do travamento magnético
+const ASSIST_CONE := 0.1745329   # 10 graus (4x os 2,5 de antes): cone do travamento magnético
 const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
 const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito e sobe até a cabeça
 const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
@@ -403,7 +403,7 @@ func _aim_assist(delta: float) -> void:
 	var dir2 := (best_t.torso_position() - cam.global_position).normalized()
 	var want_yaw := atan2(-dir2.x, -dir2.z)
 	var want_pitch := -asin(clampf(dir2.y, -1.0, 1.0))
-	var k := clampf(delta * 6.0, 0.0, 1.0)
+	var k := clampf(delta * 12.0, 0.0, 1.0)     # 2x a força de antes (era 6): o ímã puxa o dobro depressa
 	cam_rig.yaw = lerp_angle(cam_rig.yaw, want_yaw, k)
 	cam_rig.pitch = lerpf(cam_rig.pitch, want_pitch, k)
 

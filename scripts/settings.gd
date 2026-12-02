@@ -5,6 +5,8 @@ extends Node
 const FILE := "user://settings.cfg"
 ## Graus por pixel de arrasto para a barra em 100. Referência inicial de calibração.
 const BASE_DEG_PER_PX := 0.12
+## Ganho da Sensibilidade de movimento: a mesma posição da barra anda o dobro. A barra continua de 0 a 200.
+const GANHO_MOVIMENTO := 2.0
 ## Opções de sensibilidade, na ordem da tela: id e nome exibido.
 const OPTIONS := [
 	["general", "Sensibilidade de movimento"],
@@ -16,10 +18,9 @@ const OPTIONS := [
 	["sens_y", "Sens Y"],
 	["freelook", "Olhadinha"],
 ]
-## Valores padrão (0 a 200; a sensibilidade de movimento vai até MAX_GENERAL, o dobro).
-const MAX_GENERAL := 400
+## Valores padrão (0 a 200).
 const DEFAULTS := {
-	"general": 360,
+	"general": 180,
 	"red_dot": 170,
 	"scope_2x": 155,
 	"scope_4x": 145,
@@ -49,7 +50,12 @@ func _ready() -> void:
 
 
 func deg_per_px(key: String) -> float:
-	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0
+	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0 * _ganho(key)
+
+
+## Só a Sensibilidade de movimento tem o ganho. Mira, olhadinha e os eixos de tiro seguem a escala de antes.
+func _ganho(key: String) -> float:
+	return GANHO_MOVIMENTO if key == "general" else 1.0
 
 
 ## Graus por pixel de um eixo do arrasto de TIRO ("sens_x" = horizontal, "sens_y" = vertical), no contexto key.
@@ -59,14 +65,14 @@ func deg_per_px(key: String) -> float:
 ## Eixo relativo ao padrão (180 em X, 170 em Y): com os padrões, o valor é o mesmo de deg_per_px(key).
 func deg_per_axis(axis: String, key: String) -> float:
 	var norm := float(sens.get(axis, DEFAULTS[axis])) / float(DEFAULTS[axis])
-	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0 * norm
+	return BASE_DEG_PER_PX * float(sens.get(key, 100)) / 100.0 * norm * _ganho(key)
 
 
 func save_file() -> void:
 	var cfg := ConfigFile.new()
 	for k in sens:
 		cfg.set_value("sens", k, sens[k])
-	cfg.set_value("sens", "versao", 2)     # 2: a sensibilidade de movimento está na escala 0-400
+	cfg.set_value("sens", "versao", 3)     # 3: barras de 0 a 200; o movimento tem o ganho GANHO_MOVIMENTO
 	cfg.set_value("graphics", "shadows", shadows_on)
 	cfg.set_value("aim", "mode", precision_mode)
 	for k in fx:
@@ -83,12 +89,13 @@ func load_file() -> void:
 		ShaderCatalog.aplicar_perfil(fx, perfil)
 		ShaderFX.aplicar(fx)
 		return
-	# arquivo antigo (sem versão): a sensibilidade de movimento estava na escala 0-200; dobra uma vez
-	var migrar := not cfg.has_section_key("sens", "versao") and cfg.has_section_key("sens", "general")
+	# versão 2 (APK de 3ad32e6): a movimentação estava numa barra de 0 a 400. Passa para 0 a 200, com o mesmo efeito.
+	# Sem versão (antes): a barra já era de 0 a 200 e o ganho novo dobra o efeito sem alterar o valor salvo.
+	var versao := int(cfg.get_value("sens", "versao", 1))
 	for k in sens:
 		sens[k] = cfg.get_value("sens", k, sens[k])
-	if migrar:
-		sens["general"] = float(sens["general"]) * 2.0
+	if versao == 2 and cfg.has_section_key("sens", "general"):
+		sens["general"] = float(sens["general"]) / 2.0
 	shadows_on = cfg.get_value("graphics", "shadows", false)
 	precision_mode = cfg.get_value("aim", "mode", 0)
 	for k in fx:

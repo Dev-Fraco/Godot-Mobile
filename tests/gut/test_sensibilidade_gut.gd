@@ -46,7 +46,7 @@ func test_contexto_da_mira_escala_o_eixo() -> void:
 	var st := _settings()
 	st.sens["scope_2x"] = 100.0
 	assert_almost_eq(st.deg_per_axis("sens_x", "scope_2x"), BASE * 1.0, 0.000001)
-	assert_almost_eq(st.deg_per_axis("sens_x", "general"), BASE * 3.6, 0.000001, "movimento não muda com a mira 2x (360 = o dobro de antes)")
+	assert_almost_eq(st.deg_per_axis("sens_x", "general"), BASE * 3.6, 0.000001, "movimento não muda com a mira 2x (ganho x2 sobre a barra 180)")
 
 
 func test_camera_move_so_o_eixo_do_arrasto() -> void:

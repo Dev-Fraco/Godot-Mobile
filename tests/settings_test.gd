@@ -30,7 +30,8 @@ func _run() -> void:
 		if absf(float((s as HSlider).value) - 123.0) < 0.01:
 			found = true
 	_check("barra carrega o valor salvo (123)", found)
-	_check("deg_per_px usa a barra (escala 0-200)", absf(st.deg_per_px("general") - st.BASE_DEG_PER_PX * 1.23) < 0.0001)
+	_check("deg_per_px usa a barra (escala 0-200, movimento com o ganho x2)",
+		absf(st.deg_per_px("general") - st.BASE_DEG_PER_PX * 1.23 * st.GANHO_MOVIMENTO) < 0.0001)
 	scene.queue_free()
 	await process_frame
 

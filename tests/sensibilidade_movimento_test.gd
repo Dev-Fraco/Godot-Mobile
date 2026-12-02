@@ -1,6 +1,7 @@
 extends SceneTree
-## Teste (headless): a sensibilidade de movimento tem o dobro do valor de antes (padrão 360 na escala 0-400, que dá
-## 0,432 graus por pixel). Arquivo antigo (sem versão, com 180) é convertido para 360; arquivo novo mantém o valor.
+## Teste (headless): a barra de movimento vai de 0 a 200, como as outras. Cada posição da barra anda o dobro
+## (GANHO_MOVIMENTO). Padrão 180 = 0,432 graus por pixel (antes 0,216). Mira e olhadinha não mudam.
+## Arquivo salvo: sem versão e versão 2 (APK de 3ad32e6, barra de 0 a 400) dão o mesmo efeito de antes.
 ## Rodar: godot --headless --path . -s res://tests/sensibilidade_movimento_test.gd
 
 var _failed := 0
@@ -16,31 +17,75 @@ func _initialize() -> void:
 	_run()
 
 
+func _acha_barras(no: Node, saida: Array) -> Array:
+	if no is HSlider:
+		saida.append(no)
+	for filho in no.get_children():
+		_acha_barras(filho, saida)
+	return saida
+
+
 func _run() -> void:
 	await process_frame
 	var st = load("res://scripts/settings.gd").new()
 	st._ready()
 	st.sens = st.DEFAULTS.duplicate()     # valores padrão, sem o arquivo do usuário
-	_check("padrão da sensibilidade de movimento é 360", st.DEFAULTS["general"] == 360, str(st.DEFAULTS["general"]))
+	_check("padrão da movimentação é 180 (a mesma posição de antes)", st.DEFAULTS["general"] == 180, str(st.DEFAULTS["general"]))
 	_check("movimento: 0,432 graus por pixel (o dobro de 0,216)", absf(st.deg_per_px("general") - 0.432) < 0.0001,
 		"%.4f" % st.deg_per_px("general"))
+	_check("mira 2x não muda: 0,186 graus por pixel", absf(st.deg_per_px("scope_2x") - 0.186) < 0.0001,
+		"%.4f" % st.deg_per_px("scope_2x"))
+	_check("olhadinha não muda: 0,156 graus por pixel", absf(st.deg_per_px("freelook") - 0.156) < 0.0001,
+		"%.4f" % st.deg_per_px("freelook"))
+
+	# as barras da tela de configurações continuam de 0 a 200
+	var scene: Node = load("res://scenes/settings.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	var barras := _acha_barras(scene, [])
+	var todas_200 := barras.size() == 8
+	for b in barras:
+		if absf((b as HSlider).max_value - 200.0) > 0.001:
+			todas_200 = false
+	_check("8 barras de sensibilidade, todas de 0 a 200", todas_200, "n=%d" % barras.size())
+	scene.queue_free()
+	await process_frame
+
 	# guarda o arquivo real para restaurar no fim
 	var caminho: String = st.FILE
 	var antigo := FileAccess.get_file_as_bytes(caminho) if FileAccess.file_exists(caminho) else PackedByteArray()
 	var existia := FileAccess.file_exists(caminho)
 
 	var cfg := ConfigFile.new()
-	cfg.set_value("sens", "general", 180)     # arquivo antigo: sem versão, escala 0-200
+	cfg.set_value("sens", "general", 180)     # arquivo antigo: sem versão, a barra já era de 0 a 200
 	cfg.save(caminho)
 	st.load_file()
-	_check("arquivo antigo com 180 vira 360", absf(float(st.sens["general"]) - 360.0) < 0.001, str(st.sens["general"]))
+	_check("arquivo antigo com 180 continua 180", absf(float(st.sens["general"]) - 180.0) < 0.001, str(st.sens["general"]))
+	_check("arquivo antigo: o movimento anda o dobro (0,432)", absf(st.deg_per_px("general") - 0.432) < 0.0001,
+		"%.4f" % st.deg_per_px("general"))
 
 	cfg = ConfigFile.new()
-	cfg.set_value("sens", "general", 250)     # arquivo novo (versão 2) mantém o valor
+	cfg.set_value("sens", "general", 360)     # versão 2 (APK de 3ad32e6): barra de 0 a 400
 	cfg.set_value("sens", "versao", 2)
 	cfg.save(caminho)
 	st.load_file()
+	_check("arquivo versão 2 com 360 vira 180", absf(float(st.sens["general"]) - 180.0) < 0.001, str(st.sens["general"]))
+	_check("arquivo versão 2: mesmo efeito do APK de 3ad32e6 (0,432)", absf(st.deg_per_px("general") - 0.432) < 0.0001,
+		"%.4f" % st.deg_per_px("general"))
+
+	cfg = ConfigFile.new()
+	cfg.set_value("sens", "general", 250)     # arquivo novo (versão 3): mantém o valor
+	cfg.set_value("sens", "versao", 3)
+	cfg.save(caminho)
+	st.load_file()
 	_check("arquivo novo com 250 continua 250", absf(float(st.sens["general"]) - 250.0) < 0.001, str(st.sens["general"]))
+
+	st.sens["general"] = 90.0
+	st.save_file()
+	var lido := ConfigFile.new()
+	lido.load(caminho)
+	_check("ao salvar: grava versão 3 e o valor 90",
+		int(lido.get_value("sens", "versao", 0)) == 3 and absf(float(lido.get_value("sens", "general", -1)) - 90.0) < 0.001)
 
 	if existia:
 		var f := FileAccess.open(caminho, FileAccess.WRITE)

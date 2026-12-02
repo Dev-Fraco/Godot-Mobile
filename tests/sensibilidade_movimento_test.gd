@@ -1,6 +1,6 @@
 extends SceneTree
-## Teste (headless): a barra de movimento vai de 0 a 200, como as outras. Cada posição da barra anda o dobro
-## (GANHO_MOVIMENTO). Padrão 180 = 0,432 graus por pixel (antes 0,216). Mira e olhadinha não mudam.
+## Teste (headless): a barra de movimento vai de 0 a 200, como as outras. Cada posição da barra anda GANHO_MOVIMENTO vezes o base
+## (6, o triplo do anterior). Padrão 180 = 1,296 graus por pixel. Mira e olhadinha não mudam.
 ## Arquivo salvo: sem versão e versão 2 (APK de 3ad32e6, barra de 0 a 400) dão o mesmo efeito de antes.
 ## Rodar: godot --headless --path . -s res://tests/sensibilidade_movimento_test.gd
 
@@ -31,7 +31,7 @@ func _run() -> void:
 	st._ready()
 	st.sens = st.DEFAULTS.duplicate()     # valores padrão, sem o arquivo do usuário
 	_check("padrão da movimentação é 180 (a mesma posição de antes)", st.DEFAULTS["general"] == 180, str(st.DEFAULTS["general"]))
-	_check("movimento: 0,432 graus por pixel (o dobro de 0,216)", absf(st.deg_per_px("general") - 0.432) < 0.0001,
+	_check("movimento: 1,296 graus por pixel (6x os 0,216 base)", absf(st.deg_per_px("general") - 1.296) < 0.0001,
 		"%.4f" % st.deg_per_px("general"))
 	_check("mira 2x não muda: 0,186 graus por pixel", absf(st.deg_per_px("scope_2x") - 0.186) < 0.0001,
 		"%.4f" % st.deg_per_px("scope_2x"))
@@ -61,7 +61,7 @@ func _run() -> void:
 	cfg.save(caminho)
 	st.load_file()
 	_check("arquivo antigo com 180 continua 180", absf(float(st.sens["general"]) - 180.0) < 0.001, str(st.sens["general"]))
-	_check("arquivo antigo: o movimento anda o dobro (0,432)", absf(st.deg_per_px("general") - 0.432) < 0.0001,
+	_check("arquivo antigo: o movimento usa o ganho novo (1,296)", absf(st.deg_per_px("general") - 1.296) < 0.0001,
 		"%.4f" % st.deg_per_px("general"))
 
 	cfg = ConfigFile.new()
@@ -70,7 +70,7 @@ func _run() -> void:
 	cfg.save(caminho)
 	st.load_file()
 	_check("arquivo versão 2 com 360 vira 180", absf(float(st.sens["general"]) - 180.0) < 0.001, str(st.sens["general"]))
-	_check("arquivo versão 2: mesmo efeito do APK de 3ad32e6 (0,432)", absf(st.deg_per_px("general") - 0.432) < 0.0001,
+	_check("arquivo versão 2: 360 vira 180 e dá 1,296 graus por pixel", absf(st.deg_per_px("general") - 1.296) < 0.0001,
 		"%.4f" % st.deg_per_px("general"))
 
 	cfg = ConfigFile.new()

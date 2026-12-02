@@ -5,7 +5,7 @@ extends SceneTree
 ## - Arrasto de tiro: usa as mesmas barras de contexto e, além delas, Sens X (horizontal) e Sens Y (vertical).
 ## Rodar: godot --headless --path . -s res://tests/sensibilidade_jogo_test.gd
 
-const DRAG := Vector2(100, 100)
+const DRAG := Vector2(40, 40)     # pequeno o bastante para o arrasto vertical não bater no limite de 75 graus (ganho de movimento 6)
 const CONTEXTOS := ["general", "red_dot", "scope_2x", "scope_4x", "scope_8x", "freelook"]
 const NOMES := {"general": "Sensibilidade de movimento", "red_dot": "Ponto vermelho", "scope_2x": "Mira 2x",
 	"scope_4x": "Mira 4x", "scope_8x": "Mira 8x", "sens_x": "Sens X", "sens_y": "Sens Y", "freelook": "Olhadinha"}

@@ -5,8 +5,8 @@ extends Node
 const FILE := "user://settings.cfg"
 ## Graus por pixel de arrasto para a barra em 100. Referência inicial de calibração.
 const BASE_DEG_PER_PX := 0.12
-## Ganho da Sensibilidade de movimento: a mesma posição da barra anda o dobro. A barra continua de 0 a 200.
-const GANHO_MOVIMENTO := 2.0
+## Ganho da Sensibilidade de movimento: a mesma posição da barra anda 6 vezes o ganho base (o triplo do ganho anterior, 2). A barra continua de 0 a 200.
+const GANHO_MOVIMENTO := 6.0
 ## Opções de sensibilidade, na ordem da tela: id e nome exibido.
 const OPTIONS := [
 	["general", "Sensibilidade de movimento"],

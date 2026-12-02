@@ -84,7 +84,8 @@ var body_yaw := 0.0
 var locked := false      # travamento magnético ativo sobre um alvo
 var cam_rig: CameraRig
 var gel_walls: Array = []
-## Muralha em U (estilo gelo): implantadas (até 3) e a prévia que aparece antes de implantar.
+## Muralha em U (estilo gelo): implantadas (até MAX_MURALHAS) e a prévia que aparece antes de implantar.
+const MAX_MURALHAS := 3
 var muralhas: Array = []
 var muralha_ghost: Muralha = null
 var _muralha_xf := Transform3D.IDENTITY
@@ -730,7 +731,8 @@ func _update_muralha_preview() -> void:
 		return
 	_muralha_xf = _afastar_das_muralhas(_muralha_aim())
 	muralha_ghost.global_transform = _muralha_xf
-	_muralha_ok = _muralha_can_place(_muralha_xf)
+	# com MAX_MURALHAS de pé, a prévia fica inválida (vermelha) e não implanta
+	_muralha_ok = muralhas.size() < MAX_MURALHAS and _muralha_can_place(_muralha_xf)
 	muralha_ghost.set_valid(_muralha_ok)
 
 

@@ -1,5 +1,6 @@
 extends SceneTree
-## Teste (headless): muralha se coloca em qualquer canto, a hora que quiser; não há limite de quantas (são empilháveis).
+## Teste (headless): muralha se coloca em qualquer canto, a hora que quiser. Limite de MAX_MURALHAS (3) de pé ao mesmo
+## tempo: a quarta não fica pronta para implantar (prévia vermelha) até uma cair; depois cabe outra.
 ## Rodar: godot --headless --path . -s res://tests/muralha_colocacao_test.gd
 
 var _failed := 0
@@ -31,6 +32,16 @@ func _coloca(p: Player, pos: Vector3, yaw: float) -> bool:
 	return ok
 
 
+## Tira todas as muralhas de pé (a prévia fica).
+func _limpa(main: Node, p: Player) -> void:
+	p.muralhas.clear()
+	for m in main.get_children():
+		if m is Muralha and m != p.muralha_ghost:
+			m.queue_free()
+	for i in 2:
+		await physics_frame
+
+
 func _run() -> void:
 	await process_frame
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -43,28 +54,37 @@ func _run() -> void:
 	for i in 20:
 		await physics_frame
 
-	# 1) qualquer canto e distância: a prévia fica verde e a muralha é colocada
+	_check("limite de muralhas de pé é 3", Player.MAX_MURALHAS == 3, str(Player.MAX_MURALHAS))
+
+	# 1) qualquer canto e distância: a prévia fica verde e a muralha é colocada (uma de cada vez)
 	var pontos := [["frente", Vector3(0, 0, 12), 0.0], ["lado", Vector3(0, 0, 12), PI / 2],
 		["canto (olhando para o centro do campo)", Vector3(-36, 0, 28), -PI / 2.0], ["perto da parede", Vector3(-2, 0, -2), 0.0], ["longe", Vector3(0, 0, 30), 0.0]]
 	for pt in pontos:
+		await _limpa(main, p)
 		var ok := await _coloca(p, pt[1], pt[2])
-		_check("coloca a muralha: %s" % pt[0], ok and p.muralhas.size() > 0 and p.muralhas.back().is_inside_tree())
+		_check("coloca a muralha: %s" % pt[0], ok and p.muralhas.size() == 1 and p.muralhas.back().is_inside_tree())
 
-	# 2) sem limite: a sexta também fica de pé
-	p.muralhas.clear()
-	for m in main.get_children():
-		if m is Muralha:
-			m.queue_free()
-	for i in 2:
-		await physics_frame
-	var colocadas := []
-	# seis pontos com 10 m entre si (muralha tem 6 m de largura): cada uma cabe sem encostar na outra
-	var pos_list := [Vector3(-30, 0, 18), Vector3(-20, 0, 18), Vector3(-10, 0, 18), Vector3(10, 0, 18), Vector3(20, 0, 18), Vector3(30, 0, 18)]
-	for k in 6:
+	# 2) limite: três de pé; a quarta não entra; uma cai e a quarta cabe
+	await _limpa(main, p)
+	var pos_list := [Vector3(-30, 0, 18), Vector3(-20, 0, 18), Vector3(-10, 0, 18), Vector3(10, 0, 18)]    # 10 m entre si: cada uma cabe sem encostar
+	for k in 3:
 		await _coloca(p, pos_list[k], 0.0)
-		colocadas.append(p.muralhas.back() if p.muralhas.size() > 0 else null)
-	_check("sem limite: seis muralhas de pé", p.muralhas.size() == 6, "n=%d" % p.muralhas.size())
-	_check("a primeira continua de pé", colocadas[0] != null and is_instance_valid(colocadas[0]) and p.muralhas[0] == colocadas[0])
+	_check("três muralhas ficam de pé", p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
+	var primeira: Muralha = p.muralhas[0]
+
+	var quarta_pronta := await _coloca(p, pos_list[3], 0.0)
+	_check("a quarta não fica pronta para implantar (prévia vermelha)", not quarta_pronta and not p._muralha_ok)
+	_check("continua com três muralhas", p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
+
+	# uma cai (como ao quebrar: sinal destruida e a parede some)
+	primeira.destruida.emit(primeira)
+	primeira.queue_free()
+	await physics_frame
+	await physics_frame
+	_check("depois da queda, a lista tem duas", p.muralhas.size() == 2, "n=%d" % p.muralhas.size())
+
+	var quarta_cabe := await _coloca(p, pos_list[3], 0.0)
+	_check("depois da queda, a quarta cabe", quarta_cabe and p.muralhas.size() == 3, "n=%d" % p.muralhas.size())
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

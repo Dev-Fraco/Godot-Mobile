@@ -82,10 +82,22 @@ func _run() -> void:
 	jog._aim_assist(0.0)
 	_check("trava a 7 graus do centro", jog.locked)
 
+	# 1b) entrada: logo ao apertar atirar, o ímã quase não puxa (ele entra em 0,3 s, sem o salto de antes)
+	cam = jog.cam_rig.camera
+	var dir0 := (alvo - cam.global_position).normalized()
+	var want0 := atan2(-dir0.x, -dir0.z)
+	var erro0 := absf(angle_difference(jog.cam_rig.yaw, want0))
+	jog._ima_t = 0.0
+	jog._aim_assist(1.0 / 60.0)
+	var erro1 := absf(angle_difference(jog.cam_rig.yaw, want0))
+	var puxou0 := 1.0 - erro1 / erro0
+	_check("no primeiro quadro o ímã puxa menos de 2%", puxou0 < 0.02, "puxou %.2f%%" % (puxou0 * 100.0))
+
 	# 2) força do ímã: uma parte do erro é puxada por quadro (a 60 FPS deve ser 20%)
 	cam = jog.cam_rig.camera
 	var dir2 := (alvo - cam.global_position).normalized()
 	var want_yaw := atan2(-dir2.x, -dir2.z)
+	jog._ima_t = 1.0      # depois de 0,3 s com o gatilho apertado, o ímã está com força total
 	var antes := absf(angle_difference(jog.cam_rig.yaw, want_yaw))
 	jog._aim_assist(1.0 / 60.0)
 	var depois := absf(angle_difference(jog.cam_rig.yaw, want_yaw))

@@ -21,6 +21,7 @@ const INHALE_HEAL := 20.0
 const MEDKIT_HEAL := 75.0
 const INFINITE_AMMO := true         # munição infinita: o tiro não gasta o pente nem a reserva
 const ASSIST_CONE := 0.1745329   # 10 graus (4x os 2,5 de antes): cone do travamento magnético
+const ENTRADA_IMA_S := 0.3       # o ímã entra aos poucos depois de apertar atirar: 0 até força total em 0,3 s
 const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
 const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito e sobe até a cabeça
 const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
@@ -75,6 +76,7 @@ var _aim_cycled := false     # o toque longo desta pressão já trocou a amplia�
 var _aim_t := 0.0             # tempo mirando (primeira pessoa só depois de 0,1 s)
 var fire_held := false
 var _gatilho_t := 0.0         # segundos desde que o gatilho foi apertado (atraso inicial da arma)
+var _ima_t := 0.0             # segundos com o gatilho apertado, para o ímã entrar aos poucos (ENTRADA_IMA_S)
 var medkit_held := false
 var medkit_t := 0.0
 var jump_pending := false
@@ -246,6 +248,7 @@ func on_button(id: String, down: bool) -> void:
 			else:
 				if down:
 					_gatilho_t = 0.0
+					_ima_t = 0.0
 				fire_held = down
 		"sprint":
 			if down:
@@ -390,6 +393,7 @@ func _aim_assist(delta: float) -> void:
 		return
 	if _settings().precision_mode == 1 and aim_on:
 		return
+	_ima_t += delta
 	var cam := cam_rig.camera
 	var fwd := -cam.global_transform.basis.z
 	var best := ASSIST_CONE
@@ -410,7 +414,9 @@ func _aim_assist(delta: float) -> void:
 	var dir2 := (best_t.torso_position() - cam.global_position).normalized()
 	var want_yaw := atan2(-dir2.x, -dir2.z)
 	var want_pitch := -asin(clampf(dir2.y, -1.0, 1.0))
-	var k := clampf(delta * 12.0, 0.0, 1.0)     # 2x a força de antes (era 6): o ímã puxa o dobro depressa
+	# força: 2x a de antes (12 por segundo), entrando aos poucos desde o aperto do gatilho
+	var entrada := clampf(_ima_t / ENTRADA_IMA_S, 0.0, 1.0)
+	var k := clampf(delta * 12.0 * entrada, 0.0, 1.0)
 	cam_rig.yaw = lerp_angle(cam_rig.yaw, want_yaw, k)
 	cam_rig.pitch = lerpf(cam_rig.pitch, want_pitch, k)
 

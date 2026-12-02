@@ -12,6 +12,7 @@ const MAX_HP := 200.0
 const RANGE := 150.0
 const ACCEL := 22.0
 const CORRIDA_GIRO := 8.0                # rad/s: a direção da corrida gira até ~460°/s (virar a câmera depressa não para o boneco)
+const GIRO_CORPO := 8.0                  # rad/s: o corpo gira na mesma velocidade que a direção da corrida (sem deslizar)
 const GRAVITY := 14.0
 const MEDKIT_TIME := 5.0
 const INHALE_TIME := 2.0
@@ -219,14 +220,17 @@ func _physics_process(delta: float) -> void:
 	# corpo: segue o movimento; ao mirar ou atirar, gira para a direção da mira
 	var facing := body_yaw
 	if no_ar:
-		# no ar o corpo não segue a câmera: só o analógico vira o boneco
+		# no ar o corpo não segue a câmera: o analógico vira o boneco, e atirando ou mirando ele já gira para a mira
+		# (assim, ao pousar, o corpo já está virado, sem giro de uma vez)
 		if moving:
 			facing = atan2(-wish.x, -wish.z)
+		elif fire_held or aim_on:
+			facing = yaw
 	elif fire_held or aim_on:
 		facing = yaw
 	elif has_dir:
 		facing = atan2(-wish.x, -wish.z)
-	body_yaw = lerp_angle(body_yaw, facing, clampf(delta * 12.0, 0.0, 1.0))
+	body_yaw = _girar_corpo(body_yaw, facing, delta)
 	rotation.y = body_yaw
 
 	_recuando = (aim_on or fire_held) and inp.y < -0.3     # mirando e andando para trás: pés no sentido contrário
@@ -613,6 +617,13 @@ func sem_arma() -> bool:
 ## Se a arma da mão aceita mira (espingardas não: o botão MIRAR some e atiram só pelo quadril).
 func arma_pode_mirar() -> bool:
 	return weapon != null and weapon.pode_mirar
+
+
+## O corpo gira em direção ao alvo com velocidade angular limitada (GIRO_CORPO rad/s): um giro de 180° leva ~0,4 s,
+## sem salto. O salto de antes (um lerp de 20% por quadro) aparecia como um giro de uma vez ao pousar.
+func _girar_corpo(atual: float, alvo: float, delta: float) -> float:
+	var passo := clampf(wrapf(alvo - atual, -PI, PI), -GIRO_CORPO * delta, GIRO_CORPO * delta)
+	return atual + passo
 
 
 ## Corrida no chão: a direção da velocidade gira aos poucos (CORRIDA_GIRO) e só o módulo vai ao alvo. Antes, cada eixo

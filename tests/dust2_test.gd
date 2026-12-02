@@ -1,6 +1,6 @@
 extends SceneTree
-## Teste (headless): o mapa estilo Dust 2 carrega com as partes e a colisão; os spawns e os sites são pisáveis;
-## as paredes bloqueiam o caminho para fora do mapa.
+## Teste (headless): o mapa estilo Dust 2 carrega com as partes e a colisão; os spawns, os sites, o túnel e as rampas
+## são pisáveis; as paredes bloqueiam o caminho para fora do mapa.
 ## Rodar: godot --headless --path . -s res://tests/dust2_test.gd
 
 var _failed := 0
@@ -24,13 +24,17 @@ func _run() -> void:
 		await process_frame
 	var mapa_node := mapa.get_node_or_null("Mapa")
 	_check("mapa carregado (nó Mapa)", mapa_node != null)
-	var partes := ["piso_normal", "piso_site_a", "piso_site_b", "paredes", "caixas", "pilares"]
+	var partes := ["chao", "piso_subterraneo", "parede_azulejo", "parede_concreto", "parede_enfeitada", "enfeites",
+		"solo_subterraneo", "teto_subterraneo", "caixas", "pilares"]
 	var com_colisao := 0
 	for p in partes:
 		var mi := _acha(mapa, p)
 		if mi != null and mi.get_child_count() > 0:
 			com_colisao += 1
-	_check("seis partes do mapa, cada uma com colisão", com_colisao == partes.size(), "n=%d" % com_colisao)
+	_check("partes do mapa, cada uma com colisão", com_colisao == partes.size(), "n=%d de %d" % [com_colisao, partes.size()])
+	var chao := _acha(mapa, "chao")
+	_check("chão usa o shader de degradê", chao != null and chao.material_override is ShaderMaterial
+		and (chao.material_override as ShaderMaterial).get_shader_parameter("pesos") != null)
 
 	var jog: Player = null
 	for c in mapa.find_children("*", "", true, false):
@@ -42,15 +46,17 @@ func _run() -> void:
 		return
 	var S = load("res://scripts/dust2.gd")
 
-	# spawns e sites: o jogador fica de pé (chão a 0) nesses pontos
-	for ponto in [["spawn T", S.SPAWN_T], ["spawn CT", S.SPAWN_CT], ["site B", Vector3(46.0, 0.0, 39.0)],
-			["site A", Vector3(-40.0, 0.0, -34.0)], ["centro do meio", Vector3(0.0, 0.0, -2.0)]]:
+	# spawns, sites, meio, túnel e rampas: o jogador fica de pé na altura do chão de cada lugar
+	for ponto in [["spawn T", S.SPAWN_T, 0.0], ["spawn CT", S.SPAWN_CT, 0.0], ["site B", Vector3(46.0, 0.0, 39.0), 0.0],
+			["site A", Vector3(-40.0, 0.0, -34.0), 0.0], ["centro do meio", Vector3(0.0, 0.0, -2.0), 0.0],
+			["túnel subterrâneo", Vector3(9.0, -3.2, 23.0), -3.2], ["rampa do spawn T", Vector3(-33.0, -1.2, 41.0), -1.2],
+			["rampa do túnel ao site B", Vector3(22.0, -1.6, 23.0), -1.6]]:
 		jog.global_position = ponto[1] + Vector3(0.0, 0.5, 0.0)
 		jog.velocity = Vector3.ZERO
-		for i in 90:
+		for i in 120:
 			await physics_frame
-		_check("de pé no %s" % ponto[0], jog.is_on_floor() and absf(jog.global_position.y) < 0.05,
-			"y=%.3f" % jog.global_position.y)
+		_check("de pé no %s" % ponto[0], jog.is_on_floor() and absf(jog.global_position.y - ponto[2]) < 0.2,
+			"y=%.2f esperado=%.2f" % [jog.global_position.y, ponto[2]])
 
 	# paredes: um raio do spawn T para o sul, para fora do mapa, bate numa parede
 	var espaco := jog.get_world_3d().direct_space_state

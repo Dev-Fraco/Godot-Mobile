@@ -16,9 +16,10 @@ const OPTIONS := [
 	["sens_y", "Sens Y"],
 	["freelook", "Olhadinha"],
 ]
-## Valores padrão (0 a 200).
+## Valores padrão (0 a 200; a sensibilidade de movimento vai até MAX_GENERAL, o dobro).
+const MAX_GENERAL := 400
 const DEFAULTS := {
-	"general": 180,
+	"general": 360,
 	"red_dot": 170,
 	"scope_2x": 155,
 	"scope_4x": 145,
@@ -65,6 +66,7 @@ func save_file() -> void:
 	var cfg := ConfigFile.new()
 	for k in sens:
 		cfg.set_value("sens", k, sens[k])
+	cfg.set_value("sens", "versao", 2)     # 2: a sensibilidade de movimento está na escala 0-400
 	cfg.set_value("graphics", "shadows", shadows_on)
 	cfg.set_value("aim", "mode", precision_mode)
 	for k in fx:
@@ -81,8 +83,12 @@ func load_file() -> void:
 		ShaderCatalog.aplicar_perfil(fx, perfil)
 		ShaderFX.aplicar(fx)
 		return
+	# arquivo antigo (sem versão): a sensibilidade de movimento estava na escala 0-200; dobra uma vez
+	var migrar := not cfg.has_section_key("sens", "versao") and cfg.has_section_key("sens", "general")
 	for k in sens:
 		sens[k] = cfg.get_value("sens", k, sens[k])
+	if migrar:
+		sens["general"] = float(sens["general"]) * 2.0
 	shadows_on = cfg.get_value("graphics", "shadows", false)
 	precision_mode = cfg.get_value("aim", "mode", 0)
 	for k in fx:

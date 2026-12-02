@@ -95,7 +95,8 @@ func _run() -> void:
 		var id: String = opcoes[i][0]
 		await _tap(_pt(arte, 785 + 0.3 * (1682 - 785), rows[i]))
 		var v := float(st.sens[id])
-		_check("barra '%s' muda o parâmetro '%s' por toque" % [opcoes[i][1], id], absf(v - 60.0) < 4.0, "valor=%s" % str(v))
+		var esperado := 0.3 * float(st.MAX_GENERAL if id == "general" else 200)     # 30% da trilha (a de movimento vai até 400)
+		_check("barra '%s' muda o parâmetro '%s' por toque" % [opcoes[i][1], id], absf(v - esperado) < 4.0 * (2.0 if id == "general" else 1.0), "valor=%s" % str(v))
 	var cfg := ConfigFile.new()
 	cfg.load(st.FILE)
 	_check("valores das barras são salvos no arquivo", absf(float(cfg.get_value("sens", "sens_y", -1)) - float(st.sens["sens_y"])) < 0.01,

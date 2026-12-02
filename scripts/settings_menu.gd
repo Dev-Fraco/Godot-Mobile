@@ -93,7 +93,7 @@ func _build_sensibilidade() -> void:
 		_sens_nodes.append(fundo_barra)
 		var slider := HSlider.new()
 		slider.min_value = 0
-		slider.max_value = 200
+		slider.max_value = Settings.MAX_GENERAL if key == "general" else 200
 		slider.step = 1
 		slider.value = float(_st.sens.get(key, 100))
 		slider.focus_mode = Control.FOCUS_NONE

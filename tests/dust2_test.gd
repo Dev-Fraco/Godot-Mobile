@@ -100,6 +100,13 @@ func _run() -> void:
 	_check("mapa no grupo do minimapa (mapa_grade)", mapa.is_in_group("mapa_grade"))
 	var tex = mapa.get("_mapa_tex")
 	_check("textura do minimapa pronta (240x200)", tex != null and tex.get_width() == 240 and tex.get_height() == 200)
+	# minimapa do subterrâneo: o túnel aparece claro e a superfície apagada (aparece quando o jogador está embaixo)
+	var tex_sub = mapa.get("_mapa_tex_sub")
+	var img_sub: Image = tex_sub.get_image() if tex_sub != null else null
+	var claro := img_sub.get_pixel(29 * 4 + 1, 25 * 4 + 1).r if img_sub != null else -1.0
+	var apagado := img_sub.get_pixel(10 * 4 + 1, 40 * 4 + 1).r if img_sub != null else -1.0
+	_check("minimapa do subterrâneo: túnel claro, superfície apagada", img_sub != null and claro > apagado + 0.2,
+		"túnel=%.2f superfície=%.2f" % [claro, apagado])
 
 	# nomes das áreas: superfície e túnel usam listas separadas
 	var nomes := [["Base A · Cobertura", Vector3(-39.0, 0.0, 31.0)], ["Base B · Plataforma B", Vector3(39.0, 0.0, -31.0)],

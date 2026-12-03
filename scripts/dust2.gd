@@ -66,6 +66,7 @@ var _rastro_img: Image
 var _rastro_tex: ImageTexture
 var _grama_mat: ShaderMaterial
 var _mapa_tex: ImageTexture
+var _mapa_tex_sub: ImageTexture     # mapa do subterrâneo (túnel e rampas claros), usado quando o jogador está embaixo
 var _passo_t := 0.0
 var _pe_esquerdo := true
 var _lod_t := 0.0
@@ -358,6 +359,26 @@ func _monta_minimapa() -> void:
 				if (DADOS.GRADE[r] as String).substr(c, 1) != "#":
 					img.fill_rect(Rect2i(c * PX_MINIMAPA, r * PX_MINIMAPA, PX_MINIMAPA, PX_MINIMAPA), CORES_BASE[nome])
 	_mapa_tex = ImageTexture.create_from_image(img)
+	_mapa_tex_sub = _monta_minimapa_sub()
+
+
+## Mapa do subterrâneo: o túnel e as rampas claros, a superfície apagada. Mostra o que existe embaixo quando o jogador
+## está no nível subterrâneo (y < -1), no mesmo recorte do minimapa de superfície.
+func _monta_minimapa_sub() -> ImageTexture:
+	var linhas := DADOS.GRADE.size()
+	var colunas := (DADOS.GRADE[0] as String).length()
+	var img := Image.create(colunas * PX_MINIMAPA, linhas * PX_MINIMAPA, false, Image.FORMAT_RGB8)
+	for r in linhas:
+		for c in colunas:
+			var g: String = (DADOS.GRADE[r] as String).substr(c, 1)
+			var z: String = (DADOS.ZONAS[r] as String).substr(c, 1)
+			var cor := Color(0.12, 0.12, 0.13)                  # superfície: apagada
+			if g == "#":
+				cor = Color(0.04, 0.04, 0.05)                   # paredes e rocha
+			elif z == "U" or z == "V":
+				cor = Color(0.42, 0.42, 0.46)                   # túnel e rampas: o que existe embaixo
+			img.fill_rect(Rect2i(c * PX_MINIMAPA, r * PX_MINIMAPA, PX_MINIMAPA, PX_MINIMAPA), cor)
+	return ImageTexture.create_from_image(img)
 
 
 func _cor_minimapa(c: int, r: int) -> Color:
@@ -390,7 +411,9 @@ func desenha_minimapa(canvas: CanvasItem, c: Vector2, r: float, yaw: float, pos:
 		pts.append(c + s)
 		uvs.append(Vector2((m.x - CHAO_ORIGEM.x) / CHAO_TAMANHO.x, (m.y - CHAO_ORIGEM.y) / CHAO_TAMANHO.y))
 		cores.append(Color.WHITE)
-	canvas.draw_polygon(pts, cores, uvs, _mapa_tex)
+	# embaixo (y < -1), o minimapa mostra o túnel; na superfície, a grade colorida
+	var tex := _mapa_tex_sub if pos.y < -1.0 and _mapa_tex_sub != null else _mapa_tex
+	canvas.draw_polygon(pts, cores, uvs, tex)
 
 
 ## Nome exato do lugar onde está a posição: a subárea (com o site ou a praça, ex.: "Praça Central · Saída Oeste") ou a

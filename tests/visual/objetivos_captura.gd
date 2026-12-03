@@ -76,5 +76,10 @@ func _run() -> void:
 	_camera(Vector3(40.0, 1.6, -28.0), Vector3(39.0, 1.5, -40.0))
 	await _salva("obj_08_base_b_janelas_norte")
 
+	# 7) jogador no túnel: o minimapa troca para o mapa do subterrâneo e o texto diz "subterrâneo"
+	jog.global_position = Vector3(0.0, -3.2, -12.0)
+	_camera(Vector3(0.0, -1.6, -17.0), Vector3(0.0, -2.0, 8.0))
+	await _salva("obj_09_minimapa_tunel")
+
 	print("FIM")
 	quit(0)

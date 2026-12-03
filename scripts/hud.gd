@@ -834,5 +834,10 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 	if mapa != null:
 		var lugar: String = mapa.nome_do_lugar(player.global_position)
 		if lugar != "":
-			draw_string(font, c + Vector2(-r, r + 34), "Você está em: " + lugar, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0 + 80.0, 12, Color(1, 0.9, 0.5))
+			# nível em texto e com fundo escuro atrás, para ler em chão claro
+			var texto := "Você está em: " + lugar + ("  ·  subterrâneo" if RadarModel.nivel_de(player.global_position) < 0 else "")
+			var largura := font.get_string_size(texto, HORIZONTAL_ALIGNMENT_CENTER, -1, 12).x
+			var ancora := Vector2(c.x - largura * 0.5, c.y + r + 38.0)
+			draw_rect(Rect2(ancora + Vector2(-6.0, -13.0), Vector2(largura + 12.0, 19.0)), Color(0, 0, 0, 0.6))
+			draw_string(font, ancora, texto, HORIZONTAL_ALIGNMENT_CENTER, largura, 12, Color(1, 0.92, 0.6))
 

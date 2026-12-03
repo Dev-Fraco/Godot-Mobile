@@ -333,6 +333,17 @@ func _moldura(pai: Node3D, centro: Vector3, nx: float, nz: float, largura: float
 		_caixa_na_parede(pai, centro + Vector3(0.0, s * (altura - grossura) * 0.5, 0.0), nx, nz, largura, grossura, grossura, mat)
 
 
+## Ponto no centro de uma região pelo nome exato (AREAS): o meio do retângulo, na altura da região (túnel: embaixo).
+## Vector3.ZERO se a região não existe.
+func centro_da_regiao(nome: String) -> Vector3:
+	for area in DADOS.AREAS:
+		if area[0] == nome:
+			var x := CHAO_ORIGEM.x + TAM * (float(area[1]) + float(area[3]) + 1.0) * 0.5
+			var z := CHAO_ORIGEM.y + TAM * (float(area[2]) + float(area[4]) + 1.0) * 0.5
+			return Vector3(x, -3.2 if bool(area[5]) else 0.0, z)
+	return Vector3.ZERO
+
+
 ## Marcas dos objetivos para o minimapa: letra e cor de cada base, com a posição no mundo.
 func marcas_radar() -> Array:
 	var out: Array = []

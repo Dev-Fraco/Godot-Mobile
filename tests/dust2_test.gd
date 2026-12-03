@@ -180,6 +180,35 @@ func _run() -> void:
 	_check("minimapa recebe as letras A e B nas bases",
 		marcas.size() == 2 and marcas[0]["letra"] == "A" and marcas[1]["letra"] == "B"
 		and (marcas[0]["pos"] as Vector3).distance_to(D.BASES[0]) < 0.1)
+	# PING no mapa real: a HUD do jogo escolhe DEFENDER e Base A (marca no centro da base); depois CUIDADO e 'Onde estou'
+	var hud: Hud = null
+	for n in mapa.find_children("*", "Hud", true, false):
+		hud = n
+	if hud != null:
+		jog.global_position = D.BASES[0] + Vector3(0.0, 0.5, 0.0)     # o jogador está numa área com nome
+		var tela := hud.get_viewport_rect().size
+		var rects: Dictionary = hud._ping_rects(tela)
+		hud._press(91, hud._center("ping", tela), tela)
+		hud._release(91)
+		hud._press(92, (rects["tipos"][1] as Rect2).get_center(), tela)
+		hud._release(92)
+		hud._press(93, (rects["regioes"][1] as Rect2).get_center(), tela)
+		hud._release(93)
+		var ativas: Array = hud._tatica.ativas(Time.get_ticks_msec() / 1000.0)
+		_check("PING no mapa: DEFENDER em Base A cai no centro da base",
+			ativas.size() == 1 and ativas[0]["tipo"] == "DEFENDER" and ativas[0]["regiao"] == "Base A"
+			and (ativas[0]["pos"] as Vector3).distance_to(D.BASES[0]) < 0.1, "marcas=%d" % ativas.size())
+		hud._press(94, hud._center("ping", tela), tela)
+		hud._release(94)
+		hud._press(95, (rects["tipos"][2] as Rect2).get_center(), tela)
+		hud._release(95)
+		hud._press(96, (rects["regioes"][0] as Rect2).get_center(), tela)
+		hud._release(96)
+		ativas = hud._tatica.ativas(Time.get_ticks_msec() / 1000.0)
+		var lugar_do_jogador: String = mapa.nome_do_lugar(jog.global_position)
+		_check("PING no mapa: 'Onde estou' usa o nome do lugar do jogador",
+			ativas.size() == 2 and ativas[1]["tipo"] == "CUIDADO" and ativas[1]["regiao"] == lugar_do_jogador
+			and lugar_do_jogador != "", "lugar=%s" % lugar_do_jogador)
 
 	# arsenal dentro da Base A
 	var estante := mapa.find_child("Prateleira", false, false) as Node3D

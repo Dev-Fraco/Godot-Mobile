@@ -83,6 +83,10 @@ var _last_t := {}          # índice do toque -> último instante (ms)
 var _popups: Array = []
 var _art := {}             # id -> Texture2D (ou null, se não há PNG)
 var bloqueado := false     # painel por cima do HUD (arsenal) aberto: ignora toques
+var _tatica := Tatica.new()    # marcas do PING: aparecem no radar e no esquadrão por 10 s
+var _ping_aberto := false      # menu do PING aberto: toque numa região marca, toque fora fecha
+var _ping_tipo := "ATACAR"     # tipo escolhido no menu
+const PING_COR := {"ATACAR": Color(1, 0.35, 0.3), "DEFENDER": Color(0.35, 0.65, 1.0), "CUIDADO": Color(1, 0.85, 0.3), "REAGRUPAR": Color(0.45, 1, 0.55)}
 
 
 func _ready() -> void:
@@ -135,6 +139,7 @@ func _process(delta: float) -> void:
 		p["t"] = float(p["t"]) + delta
 	_popups = _popups.filter(func(p: Dictionary) -> bool: return float(p["t"]) < 0.9)
 	_atualiza_zoom(delta)
+	_tatica.atualiza(Time.get_ticks_msec() / 1000.0)
 	if player != null and player.cam_rig != null:
 		_radar.atualiza(delta, player, player.cam_rig.camera, get_tree(), player.get_world_3d().direct_space_state)
 	queue_redraw()
@@ -203,6 +208,109 @@ func _draw_marcas_objetivo(c: Vector2, r: float, yaw: float, origem: Vector3, ma
 			ponto = c + (ponto - c).normalized() * lim
 		draw_circle(ponto, 9.0, Color(0, 0, 0, 0.6))
 		draw_string(font, ponto + Vector2(-9.0, 5.0), m["letra"], HORIZONTAL_ALIGNMENT_CENTER, 18.0, 14, m["cor"])
+
+
+## Menu de PING: tipo em cima (um fica escolhido), região embaixo. Os mesmos retângulos servem para desenhar e para o toque.
+func _ping_rects(size: Vector2) -> Dictionary:
+	var painel := Rect2(size.x * 0.28, size.y * 0.22, size.x * 0.44, size.y * 0.42)
+	var pad := painel.size.x * 0.03
+	var lt := (painel.size.x - pad * 5.0) / 4.0
+	var tipos := []
+	for i in Tatica.TIPOS.size():
+		tipos.append(Rect2(painel.position.x + pad + i * (lt + pad), painel.position.y + 40.0, lt, 34.0))
+	var lr := (painel.size.x - pad * 4.0) / 3.0
+	var regioes := []
+	for i in Tatica.REGIOES.size():
+		regioes.append(Rect2(painel.position.x + pad + (i % 3) * (lr + pad), painel.position.y + 104.0 + floorf(i / 3.0) * 44.0, lr, 36.0))
+	return {"painel": painel, "tipos": tipos, "regioes": regioes}
+
+
+func _ping_toque(pos: Vector2, size: Vector2) -> void:
+	var r := _ping_rects(size)
+	for i in Tatica.TIPOS.size():
+		if (r["tipos"][i] as Rect2).has_point(pos):
+			_ping_tipo = Tatica.TIPOS[i]
+			return
+	for i in Tatica.REGIOES.size():
+		if (r["regioes"][i] as Rect2).has_point(pos):
+			_marca_ping(Tatica.REGIOES[i])
+			_ping_aberto = false
+			return
+	if not (r["painel"] as Rect2).has_point(pos):
+		_ping_aberto = false
+
+
+## Marca a região escolhida: "AQUI" é o lugar onde o jogador está; as outras usam o centro da região no mapa.
+func _marca_ping(id: String) -> void:
+	var mapa := _mapa_grade()
+	if player == null or mapa == null:
+		return
+	var nome := ""
+	var pos := player.global_position
+	if id == "AQUI":
+		nome = mapa.nome_do_lugar(pos)
+	else:
+		nome = id
+		pos = mapa.centro_da_regiao(id)
+	_tatica.marcar(_ping_tipo, nome, pos, Time.get_ticks_msec() / 1000.0)
+
+
+func _draw_ping_menu(size: Vector2, font: Font) -> void:
+	var r := _ping_rects(size)
+	var painel: Rect2 = r["painel"]
+	draw_rect(painel, Color(0.05, 0.06, 0.08, 0.92))
+	draw_rect(painel, Color(1, 0.8, 0.3, 0.9), false, 2.0)
+	draw_string(font, painel.position + Vector2(16.0, 27.0), "PING: escolha o tipo e a região (a marca dura 10 s)",
+		HORIZONTAL_ALIGNMENT_LEFT, painel.size.x - 32.0, 15, Color(1, 0.9, 0.5))
+	for i in Tatica.TIPOS.size():
+		var t: String = Tatica.TIPOS[i]
+		var rect: Rect2 = r["tipos"][i]
+		var sel := t == _ping_tipo
+		draw_rect(rect, PING_COR[t] if sel else Color(0.16, 0.17, 0.2))
+		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.68), t, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 14,
+			Color(0.05, 0.05, 0.05) if sel else Color.WHITE)
+	for i in Tatica.REGIOES.size():
+		var rect: Rect2 = r["regioes"][i]
+		var id: String = Tatica.REGIOES[i]
+		draw_rect(rect, Color(0.16, 0.17, 0.2))
+		draw_rect(rect, Color(1, 1, 1, 0.3), false, 1.0)
+		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.68), "Onde estou" if id == "AQUI" else id,
+			HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 14, Color.WHITE)
+
+
+## Marcas de PING no radar: losango com a inicial do tipo, na cor do tipo; some aos poucos nos últimos 3 s.
+## Fora do alcance do radar, fica na borda, na direção da marca.
+func _draw_marcas_taticas(c: Vector2, r: float, yaw: float, origem: Vector3, font: Font) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var escala := r / RadarModel.ALCANCE_M
+	for m in _tatica.ativas(agora):
+		var pos: Vector3 = m["pos"]
+		var d := Vector2(pos.x - origem.x, pos.z - origem.z)
+		var v := Vector2(d.dot(right), d.dot(fwd)) * escala
+		var ponto := c + Vector2(v.x, -v.y)
+		if ponto.distance_to(c) > r - 9.0:
+			ponto = c + (ponto - c).normalized() * (r - 9.0)
+		var tipo: String = m["tipo"]
+		var cor: Color = PING_COR[tipo]
+		cor.a = clampf(Tatica.restante(m, agora) / 3.0, 0.35, 1.0)
+		draw_colored_polygon(PackedVector2Array([ponto + Vector2(0, -9), ponto + Vector2(9, 0), ponto + Vector2(0, 9), ponto + Vector2(-9, 0)]), cor)
+		draw_string(font, ponto + Vector2(-5.0, 4.0), tipo.substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 10.0, 11, Color(0.05, 0.05, 0.05))
+
+
+## Marcas ativas no esquadrão: uma faixa sob as barras, com tipo, região e os segundos que faltam.
+func _draw_marcas_esquadrao(size: Vector2, font: Font) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	var x := size.x * 0.25
+	var y := size.y * 0.15 + 24.0
+	for m in _tatica.ativas(agora):
+		var tipo: String = m["tipo"]
+		var texto := "%s · %s · %ds" % [tipo, m["regiao"], ceili(Tatica.restante(m, agora))]
+		var largura := font.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12.0
+		draw_rect(Rect2(x, y - 12.0, largura, 17.0), Color(0, 0, 0, 0.55))
+		draw_string(font, Vector2(x + 6.0, y), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, PING_COR[tipo])
+		x += largura + 8.0
 
 
 # ---------- layout (posição, tamanho e opacidade) ----------
@@ -343,6 +451,9 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 	if edit_mode:
 		_press_edit(idx, pos, size)
 		return
+	if _ping_aberto:
+		_ping_toque(pos, size)
+		return
 	if _joy_index == -1 and pos.distance_to(_center("joystick", size)) <= _radius("joystick", size) * 1.4:
 		_joy_index = idx
 		joystick_tocado.emit()
@@ -355,6 +466,10 @@ func _press(idx: int, pos: Vector2, size: Vector2) -> void:
 		if hit:
 			if b[0] == "config":
 				config_requested.emit()
+				return
+			if b[0] == "ping":
+				_ping_aberto = true
+				_ping_tipo = "ATACAR"
 				return
 			_pointer_button[idx] = b[0]
 			button_changed.emit(b[0], true)
@@ -484,6 +599,8 @@ func _draw() -> void:
 		draw_arc(sc, _radius(_sel, size) + 6.0, 0.0, TAU, 48, Color(1, 0.9, 0.2), 3.0)
 	if edit_mode:
 		_draw_edit_panel(size, font)
+	if _ping_aberto:
+		_draw_ping_menu(size, font)
 	if player == null:
 		return
 	_draw_player_state(size, font)
@@ -657,6 +774,7 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 		player.medkits, player.inhalers]
 	draw_string(font, Vector2(size.x * 0.25, size.y * 0.125), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 	_draw_esquadrao(size, font)
+	_draw_marcas_esquadrao(size, font)
 	if player.medkit_t > 0.0:
 		var f := clampf(player.medkit_t / Player.MEDKIT_TIME, 0.0, 1.0)
 		draw_rect(Rect2(center.x - 100, center.y + 60, 200 * f, 10), Color(0.4, 1, 0.5))
@@ -827,6 +945,7 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 	# objetivos A e B: letra na cor do time; fora do alcance, a letra fica na borda e aponta para a base
 	if mapa != null:
 		_draw_marcas_objetivo(c, r, player.cam_rig.yaw, player.global_position, mapa, font)
+		_draw_marcas_taticas(c, r, player.cam_rig.yaw, player.global_position, font)
 	# jogador: ponto e seta da frente
 	draw_circle(c, 4.0, Color.WHITE)
 	draw_line(c, c + Vector2(0, -r * 0.7), Color(1, 0.9, 0.3), 2.0)

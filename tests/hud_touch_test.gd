@@ -60,6 +60,17 @@ func _run() -> void:
 			continue            # MIRAR some com espingarda e pistola na mão: é testado mais abaixo, com o rifle
 		_events.clear()
 		var pos := hud._center(id, size)
+		if id == "ping":
+			# PING abre o menu de marcação (não emite toque de botão); um toque fora do painel fecha o menu
+			_touch(hud, pos, true)
+			_touch(hud, pos, false)
+			if not hud._ping_aberto:
+				missing.append(id)
+			_touch(hud, Vector2(4.0, 4.0), true)
+			_touch(hud, Vector2(4.0, 4.0), false)
+			if hud._ping_aberto:
+				missing.append("ping (não fecha)")
+			continue
 		_touch(hud, pos, true)
 		_touch(hud, pos, false)
 		var got_down := _events.has([id, true])
@@ -71,6 +82,19 @@ func _run() -> void:
 		elif not (got_down and got_up):
 			missing.append(id)
 	_check("todos os botões do HUD recebem toque (AJUSTES abre a configuração)", missing.is_empty(), "sem resposta: %s" % str(missing))
+
+	# PING: o menu escolhe o tipo com um toque no chip (DEFENDER) e fecha com um toque fora do painel.
+	# (A marca em si precisa do mapa e do jogador: ela é testada no mapa real e nas capturas.)
+	var r: Dictionary = hud._ping_rects(size)
+	hud._press(77, hud._center("ping", size), size)
+	hud._release(77)
+	hud._press(78, (r["tipos"][1] as Rect2).get_center(), size)
+	hud._release(78)
+	_check("PING: toque no tipo escolhe o tipo e mantém o menu aberto", hud._ping_tipo == "DEFENDER" and hud._ping_aberto,
+		"tipo=%s aberto=%s" % [hud._ping_tipo, str(hud._ping_aberto)])
+	hud._press(79, Vector2(4.0, 4.0), size)
+	hud._release(79)
+	_check("PING: toque fora do painel fecha o menu", not hud._ping_aberto)
 
 	# 1b. ARSENAL: só aparece perto da estante de amostras, e tocar nele pede o arsenal
 	var origem := player.global_position

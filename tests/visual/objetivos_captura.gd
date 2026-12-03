@@ -81,5 +81,29 @@ func _run() -> void:
 	_camera(Vector3(0.0, -1.6, -17.0), Vector3(0.0, -2.0, 8.0))
 	await _salva("obj_09_minimapa_tunel")
 
+	# 8) PING: o menu aberto (tipos em cima, regiões embaixo); depois duas marcas: DEFENDER em Base A e ATACAR na Praça Central
+	var hud: Hud = null
+	for n in mapa.find_children("*", "Hud", true, false):
+		hud = n
+	if hud != null:
+		jog.global_position = Vector3(-22.0, 0.0, 22.0)
+		_camera(Vector3(-22.0, 6.0, 30.0), Vector3(-22.0, 0.0, 22.0))
+		var tela := hud.get_viewport_rect().size
+		var rects: Dictionary = hud._ping_rects(tela)
+		hud._press(81, hud._center("ping", tela), tela)
+		hud._release(81)
+		await _salva("obj_10_menu_ping")
+		hud._press(82, (rects["tipos"][1] as Rect2).get_center(), tela)
+		hud._release(82)
+		hud._press(83, (rects["regioes"][1] as Rect2).get_center(), tela)
+		hud._release(83)
+		hud._press(84, hud._center("ping", tela), tela)
+		hud._release(84)
+		hud._press(85, (rects["tipos"][0] as Rect2).get_center(), tela)
+		hud._release(85)
+		hud._press(86, (rects["regioes"][3] as Rect2).get_center(), tela)
+		hud._release(86)
+		await _salva("obj_11_marcas_radar_e_esquadrao")
+
 	print("FIM")
 	quit(0)

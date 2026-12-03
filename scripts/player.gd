@@ -455,6 +455,7 @@ func _try_fire() -> void:
 	stats_changed.emit()
 	if weapon.recarga_apos_cada_tiro:
 		_iniciar_recarga_forcada()
+	_anim.recuar(1.8 if weapon.projeteis > 1 else 0.9)     # coice visual: espingarda sobe mais
 	_disparar()
 
 

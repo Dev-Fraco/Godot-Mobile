@@ -23,6 +23,9 @@ const POS_TROTE := 4.0        # posição do clipe de trote
 const UPPER_BONES := ["spine_01", "spine_02", "spine_03", "neck_01", "Head",
 	"clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]
 
+const GANHO_GIRO := 0.05       # s: quanto a arma fica para trás, por rad/s de giro da mira
+const DESCE_CORRENDO := 0.22   # rad (~12,6°) que a arma desce quando corre sem mirar
+
 var model: Node3D
 var anim_player: AnimationPlayer
 var tree: AnimationTree
@@ -33,6 +36,11 @@ var _gun_holder: Node3D
 var _torso: TorsoPitch    # inclinação do tronco para cima/baixo (aplicada depois das animações)
 var _skel: Skeleton3D     # esqueleto onde a inclinação é escrita
 var _muzzle_local := Vector3.ZERO   # ponta do cano no eixo local do suporte da arma
+var _mola := ArmaMola.new()         # física da arma na mão: coice, atraso ao girar e descer ao correr
+var _corrida := 0.0                 # 0 parado ou mirando; 1 correndo sem mirar (a arma desce)
+var _yaw_ant := 0.0                 # mira do quadro anterior, para medir o giro
+var _pitch_ant := 0.0
+var _giro_pronto := false           # falso no primeiro quadro: ainda não há giro para medir
 
 
 func _ready() -> void:
@@ -141,6 +149,8 @@ func _clip(clip_name: String) -> AnimationNodeAnimation:
 func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: bool, prone: bool = false, reverso: bool = false) -> void:
 	if _playback == null:
 		return
+	# a arma desce só quando corre sem mirar: 3,5 m/s começa, 6 m/s é corrida cheia
+	_corrida = clampf((speed - 3.5) / 2.5, 0.0, 1.0) * (1.0 - clampf(aiming, 0.0, 1.0))
 	var target := "stand"
 	if down:
 		target = "down"
@@ -203,7 +213,31 @@ func _process(delta: float) -> void:
 		var fwd := model.global_transform.basis.z.normalized()
 		var ang := _torso.elevacao_atual() if _torso != null else 0.0
 		var dir := fwd * cos(ang) + Vector3.UP * sin(ang)
-		_gun_holder.global_basis = Basis.looking_at(-dir, Vector3.UP)
+		_gun_holder.global_basis = Basis.looking_at(-dir, Vector3.UP) * _passo_arma(dir, delta)
+
+
+## Física da arma: a mira vai para `dir`; por cima dela, a mola da arma atrasa quando a mira gira, desce quando corre e
+## volta do coice. Devolve a rotação (em relação à mira) que a arma tem neste quadro.
+func _passo_arma(dir: Vector3, delta: float) -> Basis:
+	var yaw := atan2(dir.x, dir.z)
+	var pitch := asin(clampf(dir.y, -1.0, 1.0))
+	var alvo := Vector3(_corrida * DESCE_CORRENDO, 0.0, 0.0)
+	if _giro_pronto and delta > 0.0:
+		var dyaw := wrapf(yaw - _yaw_ant, -PI, PI) / delta
+		var dpitch := (pitch - _pitch_ant) / delta
+		# x positivo abaixa o cano e y positivo o vira para +X: a arma fica para trás do giro, então o sinal é oposto
+		alvo.x += dpitch * GANHO_GIRO
+		alvo.y = -dyaw * GANHO_GIRO
+	_yaw_ant = yaw
+	_pitch_ant = pitch
+	_giro_pronto = true
+	_mola.passo(delta, alvo)
+	return Basis.from_euler(_mola.angulo)
+
+
+## Coice de um tiro (rad/s de impulso): o cano sobe e balança um pouco de lado. Espingarda manda um impulso maior.
+func recuar(forca: float) -> void:
+	_mola.empurrar(Vector3(-forca, randf_range(-0.3, 0.3) * forca, 0.0))
 
 
 ## Elevação do tronco em graus (positivo = olhar para cima). O TorsoPitch limita (-60 a +75) e suaviza.
@@ -241,6 +275,7 @@ func set_weapon_config(cfg: WeaponConfig) -> void:
 	for c in _gun.get_children():
 		c.queue_free()
 	_gun_holder = Node3D.new()
+	_mola.zerar()
 	# o cano aponta para a frente do personagem: a direção "frente" (+Z do esqueleto) vista pelo osso da mão
 	var bone_basis := skel.get_bone_global_rest(skel.find_bone("hand_r")).basis
 	var forward_in_bone := (bone_basis.inverse() * Vector3(0, 0, 1)).normalized()

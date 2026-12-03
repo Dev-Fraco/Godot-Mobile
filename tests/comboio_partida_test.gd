@@ -181,4 +181,8 @@ func _run() -> void:
 	print("tempo total do teste: %d ms (headless; não é medida de celular)" % t_total)
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES DAS REGRAS 8 x 8 PASSARAM")
+	# libera a cena e o caminhão que nunca entrou na árvore, para o Godot não reclamar de RID vazado ao sair
+	v_solo.free()
+	root.remove_child(cen)
+	cen.free()
 	quit(1 if _failed > 0 else 0)

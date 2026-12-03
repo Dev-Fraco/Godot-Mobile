@@ -12,7 +12,8 @@ Objetos exportados (o nome vira o nó no Godot e define o material):
   chao (concreto, grama, terra, piso rachado, rampas e chapa de cima do teto), piso_subterraneo (chão do túnel),
   teto_subterraneo (fundo preto do teto), solo_subterraneo (rocha preta sob o chão da praça),
   parede_tunel (boca do túnel, preta), parede_concreto, parede_azulejo, parede_enfeitada, parede_tijolo,
-  parede_baixa, enfeites (pilastras e cornijas), portal (verga das bocas), pilares (cilíndricos).
+  parede_baixa, enfeites (pilastras e cornijas), portal (verga das bocas), pilares (cilíndricos),
+  varanda (lajes, pilares e rampas das duas varandas de 7 m; as paredes das bordas são parede_concreto).
 """
 import math
 import os
@@ -143,6 +144,49 @@ for r in range(H):
 # --- rampas: a do norte e a do sul descem da praça até o túnel
 for r0, r1, norte in [(12, 15, True), (34, 37, False)]:
     rampa(29, r0, 30, r1, norte)
+
+# --- varandas: piso a 7 m com uma rampa perto de cada base e paredes altas nas bordas (ninguém cai de lá).
+# O mapa é simétrico: a varanda B é a A girada 180 graus (espelho: x e z trocam de sinal).
+VARANDA_ALT = 7.0      # altura do piso da varanda
+VARANDA_PAREDE = 3.0   # altura das paredes da borda, acima do piso
+VARANDA_GUARDA = 1.0   # altura da guarda ao longo da rampa, acima da rampa
+
+
+def bloco_mundo(nome, x0, x1, z0, z1, h0, h1, espelho):
+    """Caixa em coordenadas do mundo (x, z) e altura; com espelho, gira 180 graus."""
+    if espelho:
+        x0, x1, z0, z1 = -x1, -x0, -z1, -z0
+    caixa(bm_de(nome), x0, x1, -z1, -z0, h0, h1)
+
+
+def rampa_mundo(nome, x0, x1, zb, zt, hb, ht, espelho):
+    """Bloco com o topo inclinado de (zb, hb) até (zt, ht); a base vai até PROF_BASE. Com espelho, gira 180 graus."""
+    if espelho:
+        x0, x1, zb, zt = -x1, -x0, -zb, -zt
+    novos = caixa(bm_de(nome), x0, x1, -max(zb, zt), -min(zb, zt), PROF_BASE, max(hb, ht))
+    for v in novos:
+        if abs(v.co.z - max(hb, ht)) < 1e-6:
+            t = min(1.0, max(0.0, (-v.co.y - zb) / (zt - zb)))
+            v.co.z = hb + (ht - hb) * t
+
+
+for espelho in (False, True):
+    # piso (laje de 1 m) e quatro pilares nos cantos, do chão até a laje
+    bloco_mundo("varanda", -48.0, -34.0, -14.0, 8.0, VARANDA_ALT - 1.0, VARANDA_ALT, espelho)
+    for x0, z0 in [(-47.0, -13.0), (-36.0, -13.0), (-36.0, 6.0), (-47.0, 6.0)]:
+        bloco_mundo("varanda", x0, x0 + 1.0, z0, z0 + 1.0, 0.0, VARANDA_ALT - 1.0, espelho)
+    # rampa perto da base (sobe 7 m em 14 m, de z 22 até z 8) e as guardas dos dois lados. A rampa A fica em
+    # x -42 a -38: a prateleira de armas da Base A (x -46,95 a -46,05, z 24,7 a 27,3) não pode bloquear a entrada.
+    rampa_mundo("varanda", -42.0, -38.0, 22.0, 8.0, 0.0, VARANDA_ALT, espelho)
+    rampa_mundo("parede_concreto", -42.3, -42.0, 22.0, 8.0, VARANDA_GUARDA, VARANDA_ALT + VARANDA_GUARDA, espelho)
+    rampa_mundo("parede_concreto", -38.0, -37.7, 22.0, 8.0, VARANDA_GUARDA, VARANDA_ALT + VARANDA_GUARDA, espelho)
+    # paredes altas nas bordas; a entrada da rampa (x de -42 a -38, na borda sul) fica aberta
+    topo = VARANDA_ALT + VARANDA_PAREDE
+    bloco_mundo("parede_concreto", -48.0, -34.0, -14.0, -13.7, VARANDA_ALT, topo, espelho)    # norte
+    bloco_mundo("parede_concreto", -34.3, -34.0, -14.0, 8.0, VARANDA_ALT, topo, espelho)      # leste
+    bloco_mundo("parede_concreto", -48.0, -47.7, -14.0, 8.0, VARANDA_ALT, topo, espelho)      # oeste
+    bloco_mundo("parede_concreto", -47.7, -42.0, 7.7, 8.0, VARANDA_ALT, topo, espelho)        # sul, oeste da entrada
+    bloco_mundo("parede_concreto", -38.0, -34.0, 7.7, 8.0, VARANDA_ALT, topo, espelho)        # sul, leste da entrada
 
 # --- paredes: uma caixa por célula; a altura e o material vêm da zona
 for r in range(H):

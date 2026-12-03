@@ -13,7 +13,7 @@ Objetos exportados (o nome vira o nó no Godot e define o material):
   teto_subterraneo (fundo preto do teto), solo_subterraneo (rocha preta sob o chão da praça),
   parede_tunel (boca do túnel, preta), parede_concreto, parede_azulejo, parede_enfeitada, parede_tijolo,
   parede_baixa, enfeites (pilastras e cornijas), portal (verga das bocas), pilares (cilíndricos),
-  varanda (lajes, pilares e rampas das duas varandas de 7 m; as paredes das bordas são parede_concreto).
+  varanda (lajes, pilares e rampas das duas varandas de 7 m, e a ponte entre elas; as paredes são parede_concreto).
 """
 import math
 import os
@@ -183,10 +183,61 @@ for espelho in (False, True):
     # paredes altas nas bordas; a entrada da rampa (x de -42 a -38, na borda sul) fica aberta
     topo = VARANDA_ALT + VARANDA_PAREDE
     bloco_mundo("parede_concreto", -48.0, -34.0, -14.0, -13.7, VARANDA_ALT, topo, espelho)    # norte
-    bloco_mundo("parede_concreto", -34.3, -34.0, -14.0, 8.0, VARANDA_ALT, topo, espelho)      # leste
+    # leste: deixa o vão z -4..4 aberto para a ponte (a ponte entra nesse vão)
+    bloco_mundo("parede_concreto", -34.3, -34.0, -14.0, -4.0, VARANDA_ALT, topo, espelho)
+    bloco_mundo("parede_concreto", -34.3, -34.0, 4.0, 8.0, VARANDA_ALT, topo, espelho)
     bloco_mundo("parede_concreto", -48.0, -47.7, -14.0, 8.0, VARANDA_ALT, topo, espelho)      # oeste
     bloco_mundo("parede_concreto", -47.7, -42.0, 7.7, 8.0, VARANDA_ALT, topo, espelho)        # sul, oeste da entrada
     bloco_mundo("parede_concreto", -38.0, -34.0, 7.7, 8.0, VARANDA_ALT, topo, espelho)        # sul, leste da entrada
+
+# --- ponte: liga as duas varandas a 7 m, sobre o centro (passagens e praça), 8 m de largura (z -4 a 4).
+# Nas laterais tem nichos e salas de emboscada, como os do túnel: bolsos para fora da ponte, com parede dos lados e
+# do fundo, abertos para a ponte. Os pilares ficam nas bordas da passagem para não tapar o chão.
+PONTE_X = (-34.5, 34.5)                 # entra 0,5 m em cada varanda, sem emenda
+PONTE_Z = (-4.0, 4.0)
+NICHOS_X = [-18.0, -6.0, 6.0, 18.0]    # centros dos nichos, nas duas laterais (vão de 2 m, 1,6 m para fora)
+PILARES_PONTE_X = [-24.0, -8.0, 8.0, 24.0]
+TOPO_PONTE = VARANDA_ALT + VARANDA_PAREDE
+
+
+def parede_com_vaos(z0, z1, x0, x1, vaos, h0, h1):
+    """Parede de x0 a x1 com vãos (xa, xb) sem parede; um bloco por trecho."""
+    atual = x0
+    for a, b in sorted(vaos):
+        if a > atual:
+            bloco_mundo("parede_concreto", atual, a, z0, z1, h0, h1, False)
+        atual = b
+    if atual < x1:
+        bloco_mundo("parede_concreto", atual, x1, z0, z1, h0, h1, False)
+
+
+def bolso(xc, meia, saida, sinal):
+    """Bolso para fora da ponte, no lado sinal (+1 norte, -1 sul): piso de 6 a 7 m, parede dos dois lados e fundo."""
+    z_in = PONTE_Z[1] if sinal > 0 else PONTE_Z[0]
+    z_fora = z_in + sinal * saida
+    zlo, zhi = min(z_in, z_fora), max(z_in, z_fora)
+    bloco_mundo("varanda", xc - meia, xc + meia, zlo, zhi, VARANDA_ALT - 1.0, VARANDA_ALT, False)
+    bloco_mundo("parede_concreto", xc - meia, xc - meia + 0.2, zlo, zhi, VARANDA_ALT, TOPO_PONTE, False)
+    bloco_mundo("parede_concreto", xc + meia - 0.2, xc + meia, zlo, zhi, VARANDA_ALT, TOPO_PONTE, False)
+    if sinal > 0:
+        bloco_mundo("parede_concreto", xc - meia, xc + meia, z_fora - 0.2, z_fora, VARANDA_ALT, TOPO_PONTE, False)
+    else:
+        bloco_mundo("parede_concreto", xc - meia, xc + meia, z_fora, z_fora + 0.2, VARANDA_ALT, TOPO_PONTE, False)
+
+
+# piso da ponte (laje de 1 m sob o piso) e pilares; as bordas têm um vão de 2 m por nicho e um de 8 m na sala
+bloco_mundo("varanda", PONTE_X[0], PONTE_X[1], PONTE_Z[0], PONTE_Z[1], VARANDA_ALT - 1.0, VARANDA_ALT, False)
+for x in PILARES_PONTE_X:
+    for z in (-4.5, 3.5):
+        bloco_mundo("varanda", x - 0.5, x + 0.5, z, z + 1.0, 0.0, VARANDA_ALT - 1.0, False)
+VAOS_BORDA = [(x - 1.0, x + 1.0) for x in NICHOS_X] + [(-4.0, 4.0)]
+for z0, z1 in [(3.7, 4.0), (-4.0, -3.7)]:
+    parede_com_vaos(z0, z1, PONTE_X[0], PONTE_X[1], VAOS_BORDA, VARANDA_ALT, TOPO_PONTE)
+for x in NICHOS_X:
+    bolso(x, 1.2, 1.6, +1)
+    bolso(x, 1.2, 1.6, -1)
+bolso(0.0, 4.0, 4.0, +1)     # sala de emboscada, central, nas duas laterais
+bolso(0.0, 4.0, 4.0, -1)
 
 # --- paredes: uma caixa por célula; a altura e o material vêm da zona
 for r in range(H):

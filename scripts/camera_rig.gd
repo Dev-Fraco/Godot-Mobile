@@ -88,18 +88,28 @@ func _process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, fov_target, clampf(delta * 12.0, 0.0, 1.0))
 
 
-## Comprimento do braço que não atravessa parede: um raio do ombro até a posição desejada da câmera. Se bater antes,
-## o braço para uma folga (a margem do SpringArm3D) antes da parede.
+## Comprimento do braço que não deixa a câmera atrás de parede. Dois raios: (1) do ombro até a posição desejada da câmera,
+## que para uma folga (a margem do SpringArm3D) antes da parede; (2) do centro do jogador até a câmera. O ombro fica
+## 0,55 m para o lado, então pode passar ao lado de uma quina (um pilar, por exemplo) enquanto o corpo fica atrás dela:
+## nesse caso o braço encurta em passos até o corpo ficar visível.
 func _braco_livre(comprimento: float) -> float:
 	var piv := _arm.global_position
 	var costas := _arm.global_transform.basis.z
-	var q := PhysicsRayQueryParameters3D.create(piv, piv + costas * comprimento, 1 | 16)
-	if target is CollisionObject3D:
-		q.exclude = [(target as CollisionObject3D).get_rid()]
+	var excluir: Array = [(target as CollisionObject3D).get_rid()] if target is CollisionObject3D else []
+	var livre := comprimento
+	var q := PhysicsRayQueryParameters3D.create(piv, piv + costas * livre, 1 | 16)
+	q.exclude = excluir
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty():
-		return comprimento
-	return maxf(0.0, piv.distance_to(hit.position) - _arm.margin)
+	if not hit.is_empty():
+		livre = maxf(0.0, piv.distance_to(hit.position) - _arm.margin)
+	var centro := global_position
+	for i in 16:
+		var q2 := PhysicsRayQueryParameters3D.create(centro, piv + costas * livre, 1 | 16)
+		q2.exclude = excluir
+		if get_world_3d().direct_space_state.intersect_ray(q2).is_empty():
+			break
+		livre = maxf(0.0, livre - 0.2)
+	return livre
 
 
 ## Distância do ombro (m, para a direita) que não entra em parede: um raio do centro do jogador até o ombro. Se bater em

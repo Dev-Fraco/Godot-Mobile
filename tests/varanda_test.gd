@@ -85,7 +85,7 @@ func _run() -> void:
 	jog.global_position = Vector3(-41.0, ALTURA_VARANDA + 0.1, -3.0)
 	jog.velocity = Vector3.ZERO
 	await _quadros(30)
-	var leste := await _anda(jog, Vector3(-41.0, ALTURA_VARANDA + 0.1, -3.0), Vector2(1.0, 0.0), 240)
+	var leste := await _anda(jog, Vector3(-41.0, ALTURA_VARANDA + 0.1, -10.0), Vector2(1.0, 0.0), 240)
 	_check("varanda A: a parede leste segura quem anda para a borda", leste["maior_x"] <= -34.0 and leste["menor_y"] >= ALTURA_VARANDA - 0.2,
 		"maior x %.2f, menor y %.2f" % [leste["maior_x"], leste["menor_y"]])
 	var norte := await _anda(jog, Vector3(-41.0, ALTURA_VARANDA + 0.1, -3.0), Vector2(0.0, 1.0), 240)
@@ -103,6 +103,24 @@ func _run() -> void:
 		"y final %.2f, maior y %.2f, x %.1f, z %.1f" % [subida_b["y"], subida_b["maior_y"], subida_b["x"], subida_b["z"]])
 	_check("rampa B: chega em cima dentro da varanda", subida_b["z"] > -8.0 and subida_b["z"] < 14.0
 		and subida_b["x"] > 34.0 and subida_b["x"] < 48.0, "x %.1f, z %.1f" % [subida_b["x"], subida_b["z"]])
+
+	# 6) a ponte liga as duas varandas: andar da varanda A até a B pelo centro, sem cair (7 m o tempo todo)
+	var ponte := await _anda(jog, Vector3(-40.0, ALTURA_VARANDA + 0.1, 0.0), Vector2(1.0, 0.0), 3000)
+	_check("ponte: liga a varanda A à varanda B sem cair", ponte["x"] > 36.0 and ponte["menor_y"] >= ALTURA_VARANDA - 0.2,
+		"x final %.1f, menor y %.2f" % [ponte["x"], ponte["menor_y"]])
+
+	# 7) a borda da ponte tem parede: andar para a lateral não deixa passar nem cair
+	var borda := await _anda(jog, Vector3(-12.0, ALTURA_VARANDA + 0.1, 0.0), Vector2(0.0, -1.0), 240)
+	_check("ponte: a parede da borda segura quem anda para a lateral", borda["maior_z"] < 3.95 and borda["menor_y"] >= ALTURA_VARANDA - 0.2,
+		"maior z %.2f, menor y %.2f" % [borda["maior_z"], borda["menor_y"]])
+
+	# 8) nichos e sala de emboscada da ponte (como os do túnel): dá para entrar e ficar em cima do piso
+	var nicho := await _anda(jog, Vector3(6.0, ALTURA_VARANDA + 0.1, 0.0), Vector2(0.0, -1.0), 240)
+	_check("ponte: o nicho deixa entrar", nicho["maior_z"] > 4.5 and nicho["menor_y"] >= ALTURA_VARANDA - 0.2,
+		"maior z %.2f, menor y %.2f" % [nicho["maior_z"], nicho["menor_y"]])
+	var sala := await _anda(jog, Vector3(0.0, ALTURA_VARANDA + 0.1, 0.0), Vector2(0.0, -1.0), 240)
+	_check("ponte: a sala de emboscada deixa entrar", sala["maior_z"] > 6.5 and sala["menor_y"] >= ALTURA_VARANDA - 0.2,
+		"maior z %.2f, menor y %.2f" % [sala["maior_z"], sala["menor_y"]])
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

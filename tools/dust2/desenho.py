@@ -131,10 +131,31 @@ AREAS_SUP = [
     ("Praça Central", 20, 14, 39, 35),
 ]
 AREAS_SUB = [
-    ("Nicho", 25, 17, 27, 18), ("Nicho", 25, 29, 27, 30),
-    ("Nicho", 32, 31, 34, 32), ("Nicho", 32, 19, 34, 20),
-    ("Sala de Emboscada", 24, 21, 27, 23), ("Sala de Emboscada", 32, 26, 35, 28),
+    ("Túnel · Nicho", 25, 17, 27, 18), ("Túnel · Nicho", 25, 29, 27, 30),
+    ("Túnel · Nicho", 32, 31, 34, 32), ("Túnel · Nicho", 32, 19, 34, 20),
+    ("Túnel · Sala de Emboscada", 24, 21, 27, 23), ("Túnel · Sala de Emboscada", 32, 26, 35, 28),
     ("Túnel Central", 28, 16, 31, 33),
+]
+# --- subáreas: parte de um site ou da praça, com nome próprio. A subárea vence a região em que está.
+# Base A é o canto oeste de uma área aberta (sem sala fechada); Base B não tem rampa nem acesso direto ao túnel
+# (o túnel fica pela Praça Norte e Sul), então os nomes saem da geografia real.
+SUBAREAS_SUP = [
+    ("Base A · Entrada Principal", 13, 36, 15, 40),
+    ("Base A · Corredor de Acesso", 6, 33, 12, 35),
+    ("Base A · Cobertura", 6, 36, 12, 40),
+    ("Base A · Plataforma", 7, 41, 11, 44),
+    ("Base B · Entrada Oeste", 45, 5, 46, 13),
+    ("Base B · Entrada Sul", 47, 12, 53, 13),
+    ("Base B · Plataforma B", 49, 5, 53, 9),
+    ("Base B · Área de Cobertura", 47, 7, 48, 10),
+    ("Praça Central · Entrada Norte da Praça", 20, 14, 27, 16),
+    ("Praça Central · Entrada Norte da Praça", 32, 14, 39, 16),
+    ("Praça Central · Entrada Sul da Praça", 20, 33, 27, 35),
+    ("Praça Central · Entrada Sul da Praça", 32, 33, 39, 35),
+    ("Praça Central · Barreira Curva", 20, 17, 24, 19),
+    ("Praça Central · Barreira Curva", 35, 30, 39, 32),
+    ("Praça Central · Saída Oeste", 20, 23, 22, 26),
+    ("Praça Central · Saída Leste", 37, 23, 39, 26),
 ]
 BASE_A = (-39.0, 0.0, 31.0)     # centro da Base A (c 10, r 40)
 BASE_B = (39.0, 0.0, -31.0)     # centro da Base B (c 49, r 9)
@@ -205,6 +226,45 @@ for c, r in sup:
         cruzamentos += 1
 print("becos sem saída (células):", becos, " cruzamentos (células com 3 ou mais saídas):", cruzamentos)
 
+# --- nomes por célula: a subárea vence a região; subáreas com nomes diferentes não podem se sobrepor
+def dentro(c, r, rect):
+    _, c0, r0, c1, r1 = rect
+    return c0 <= c <= c1 and r0 <= r <= r1
+
+
+def sobrepoe(a, b):
+    return a[1] <= b[3] and b[1] <= a[3] and a[2] <= b[4] and b[2] <= a[4]
+
+
+for i, a in enumerate(SUBAREAS_SUP):
+    for b in SUBAREAS_SUP[i + 1:]:
+        if a[0] != b[0] and sobrepoe(a, b):
+            raise SystemExit("conflito de subáreas: %s x %s" % (a[0], b[0]))
+
+
+def nome_sup(c, r):
+    for rect in SUBAREAS_SUP + AREAS_SUP:
+        if dentro(c, r, rect):
+            return rect[0]
+    return ""
+
+
+def nome_sub(c, r):
+    for rect in AREAS_SUB:
+        if dentro(c, r, rect):
+            return rect[0]
+    return nome_sup(c, r)      # rampas (zona V) valem nos dois níveis: usam o nome da superfície
+
+
+NOMES = [""]               # índice 0 = sem nome
+for rect in SUBAREAS_SUP + AREAS_SUP + AREAS_SUB:
+    if rect[0] not in NOMES:
+        NOMES.append(rect[0])
+CELULAS_SUP = [[NOMES.index(nome_sup(c, r)) for c in range(W)] for r in range(H)]
+CELULAS_SUB = [[NOMES.index(nome_sub(c, r)) for c in range(W)] for r in range(H)]
+print("nomes de lugares:", len(NOMES) - 1, " células andáveis sem nome:",
+      sum(1 for r in range(H) for c in range(W) if passavel[r][c] and CELULAS_SUP[r][c] == 0))
+
 # --- saídas
 with open(os.path.join(AQUI, "grade.txt"), "w") as f:
     for row in g:
@@ -236,6 +296,10 @@ linhas = ['## Gerado por tools/dust2/desenho.py. Não editar à mão: rode o scr
 linhas += gd_lista(["".join(row) for row in g], "GRADE") + [""]
 linhas += gd_lista(["".join(z if z else "#" for z in row) for row in Z], "ZONAS") + [""]
 linhas += gd_areas() + [""]
+linhas += ["## Nome de cada célula (índice em NOMES; 0 = sem nome). CELULAS_SUB vale no subterrâneo (y < -1).", "const NOMES := ["]
+linhas += ['\t"%s",' % n for n in NOMES] + ["]", ""]
+linhas += ["const CELULAS_SUP := ["] + ["\t[%s]," % ", ".join(str(v) for v in row) for row in CELULAS_SUP] + ["]", ""]
+linhas += ["const CELULAS_SUB := ["] + ["\t[%s]," % ", ".join(str(v) for v in row) for row in CELULAS_SUB] + ["]", ""]
 linhas += ["const BASES := [Vector3(%.1f, %.1f, %.1f), Vector3(%.1f, %.1f, %.1f)]" % (BASE_A + BASE_B), ""]
 linhas += ["const LUZES := ["] + ["\tVector3(%.1f, %.1f, %.1f)," % p for p in LUZES] + ["]", ""]
 linhas += ["const PLACAS := ["] + ['\t["%s", Vector3(%.1f, %.1f, %.1f)],' % (t, *p) for t, p in PLACAS] + ["]", ""]

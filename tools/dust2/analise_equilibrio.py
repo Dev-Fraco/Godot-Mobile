@@ -48,12 +48,23 @@ def ler_areas():
 AREAS = ler_areas()
 
 
+def ler_celulas(const):
+    """Grade de índices de nome (CELULAS_SUP ou CELULAS_SUB) gerada pelo desenho.py."""
+    with open(os.path.join(SCRIPTS, "dust2_dados.gd")) as f:
+        texto = f.read()
+    nomes = re.findall(r'"([^"]*)"', texto[texto.index("const NOMES"):texto.index("const CELULAS_SUP")])
+    linhas = re.findall(r"\[([\d, ]+)\]", texto[texto.index("const " + const):])[:H]
+    return nomes, [[int(v) for v in linha.split(",")] for linha in linhas]
+
+
+NOMES, CELULAS_SUP = ler_celulas("CELULAS_SUP")
+_, CELULAS_SUB = ler_celulas("CELULAS_SUB")
+
+
 def nome(c, r, sub):
-    """Nome da área da célula (superfície: áreas sem sub; túnel: áreas com sub)."""
-    for nm, c0, r0, c1, r1, s in AREAS:
-        if s == sub and c0 <= c <= c1 and r0 <= r <= r1:
-            return nm
-    return "(sem nome)"
+    """Nome exato da célula (subárea com o site ou a praça, ou região). Superfície: sub=False; túnel: sub=True."""
+    grade = CELULAS_SUB if sub else CELULAS_SUP
+    return NOMES[grade[r][c]] or "(sem nome)"
 
 
 def livre(c, r):

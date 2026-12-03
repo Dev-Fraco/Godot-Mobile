@@ -45,14 +45,14 @@ Simetria da grade: 0 células de terreno e 0 de zona diferem da cópia girada 18
 - Células de superfície que enxergam 95% ou mais do máximo de visão (vantagem de visão): **90**.
   - Praça Central: 90 células.
 - Células sem cobertura a 6 m (campo aberto): **498** de 1796 (28%).
-  - Praça Central: 156 células expostas.
+  - Praça Central: 144 células expostas.
   - Corredor Norte: 59 células expostas.
   - Corredor Sul: 59 células expostas.
   - Praça Norte: 46 células expostas.
-  - Praça Sul: 46 células expostas.
+  - Praça Sul: 44 células expostas.
   - Canto Noroeste: 23 células expostas.
   - Canto Sudeste: 23 células expostas.
-  - Corredor Oeste: 22 células expostas.
+  - Corredor Leste: 22 células expostas.
 
 ## 5. Gargalos
 

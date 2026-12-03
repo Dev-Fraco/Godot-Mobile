@@ -257,17 +257,16 @@ func desenha_minimapa(canvas: CanvasItem, c: Vector2, r: float, yaw: float, pos:
 	canvas.draw_polygon(pts, cores, uvs, _mapa_tex)
 
 
-## Nome da área onde está a posição, ou "" se nenhuma tem nome. Abaixo da superfície (y < -1) usa as áreas do túnel.
+## Nome exato do lugar onde está a posição: a subárea (com o site ou a praça, ex.: "Praça Central · Saída Oeste") ou a
+## região. Consulta direta na grade de nomes gerada (uma célula, um nome: não há sobreposição). Abaixo da superfície
+## (y < -1) lê a grade do túnel. "" fora da grade.
 func nome_do_lugar(pos: Vector3) -> String:
 	var c := int(floor((pos.x - CHAO_ORIGEM.x) / TAM))
 	var r := int(floor((pos.z - CHAO_ORIGEM.y) / TAM))
-	var sub := pos.y < -1.0
-	for area in DADOS.AREAS:
-		if bool(area[5]) != sub:
-			continue
-		if c >= int(area[1]) and c <= int(area[3]) and r >= int(area[2]) and r <= int(area[4]):
-			return str(area[0])
-	return ""
+	if r < 0 or r >= DADOS.CELULAS_SUP.size() or c < 0 or c >= DADOS.CELULAS_SUP[0].size():
+		return ""
+	var grade: Array = DADOS.CELULAS_SUB if pos.y < -1.0 else DADOS.CELULAS_SUP
+	return DADOS.NOMES[int(grade[r][c])]
 
 
 ## Grama em lâminas espetadas: nascem só onde o mapa de pesos diz grama (peso R acima de 0,6).

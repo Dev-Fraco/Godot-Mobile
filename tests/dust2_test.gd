@@ -101,12 +101,24 @@ func _run() -> void:
 	_check("textura do minimapa pronta (240x200)", tex != null and tex.get_width() == 240 and tex.get_height() == 200)
 
 	# nomes das áreas: superfície e túnel usam listas separadas
-	var nomes := [["Base A", Vector3(-39.0, 0.0, 31.0)], ["Base B", Vector3(39.0, 0.0, -31.0)],
-		["Praça Central", Vector3(-15.0, 0.0, -10.0)], ["Entrada Norte do Túnel", Vector3(0.0, 0.0, -22.0)],
-		["Túnel Central", Vector3(0.0, -3.2, 1.0)], ["", Vector3(-59.0, 0.0, -49.0)]]
+	var nomes := [["Base A · Cobertura", Vector3(-39.0, 0.0, 31.0)], ["Base B · Plataforma B", Vector3(39.0, 0.0, -31.0)],
+		["Praça Central", Vector3(-15.0, 0.0, -10.0)], ["Praça Central · Entrada Norte da Praça", Vector3(-11.0, 0.0, -19.0)],
+		["Entrada Norte do Túnel", Vector3(0.0, 0.0, -22.0)], ["Túnel Central", Vector3(0.0, -3.2, 1.0)],
+		["Base A · Entrada Principal", Vector3(-31.0, 0.0, 27.0)], ["Base A · Corredor de Acesso", Vector3(-43.0, 0.0, 19.0)],
+		["Base B · Entrada Sul", Vector3(41.0, 0.0, -25.0)], ["Praça Central · Saída Oeste", Vector3(-17.0, 0.0, -1.0)],
+		["Praça Central · Saída Leste", Vector3(17.0, 0.0, -1.0)], ["Praça Central · Barreira Curva", Vector3(-15.0, 0.0, -13.0)],
+		["Túnel · Nicho", Vector3(-9.0, -3.2, -14.0)], ["Túnel · Sala de Emboscada", Vector3(-9.0, -3.2, -5.0)],
+		["", Vector3(-59.0, 0.0, -49.0)]]
 	for n in nomes:
 		var achado: String = mapa.nome_do_lugar(n[1])
-		_check("nome da área em %s" % str(n[1]), achado == n[0], "achou='%s'" % achado)
+		_check("nome em %s" % str(n[1]), achado == n[0], "achou='%s'" % achado)
+	# cada célula andável tem um nome (e só um: a grade guarda um índice por célula)
+	var sem_nome := 0
+	for r in D.GRADE.size():
+		for c in (D.GRADE[r] as String).length():
+			if (D.GRADE[r] as String)[c] == "." and int(D.CELULAS_SUP[r][c]) == 0:
+				sem_nome += 1
+	_check("toda célula andável tem nome", sem_nome == 0, "sem nome=%d" % sem_nome)
 
 	# luminárias no teto do túnel e placas com o nome das áreas
 	var luzes := mapa_node.find_children("*", "OmniLight3D", true, false).size() if mapa_node != null else -1
@@ -116,7 +128,7 @@ func _run() -> void:
 
 	# arsenal dentro da Base A
 	var estante := mapa.find_child("Prateleira", false, false) as Node3D
-	_check("arsenal dentro da Base A", estante != null and mapa.nome_do_lugar(estante.global_position) == "Base A",
+	_check("arsenal dentro da Base A", estante != null and mapa.nome_do_lugar(estante.global_position).begins_with("Base A"),
 		"em='%s'" % (mapa.nome_do_lugar(estante.global_position) if estante != null else "-"))
 
 	# equipes do 8x8: sete companheiros (grupo allies, conhecem o jogador, parados) e oito inimigos parados (grupo targets)

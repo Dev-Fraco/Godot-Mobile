@@ -1,0 +1,204 @@
+extends SceneTree
+## Teste (headless) do drone FPV do Comboio Fantasma sobre o relevo da base A: pairar, subir e girar, bateria de 60 s,
+## bateria zerada, um drone por jogador, raio e dano da carga, cobertura por parede, vínculo de controle, detonação ao
+## bater e câmera em primeira pessoa. Rodar: godot --headless --path . -s res://tests/comboio_drone_test.gd
+
+const G = preload("res://scripts/comboio/terreno_gerador.gd")
+
+var _failed := 0
+var _contagem := {}   # drone -> quantas vezes detonou
+
+
+func _check(nome: String, ok: bool, info: String = "") -> void:
+	print(("OK    " if ok else "FALHA ") + nome + ("" if info == "" else "  [" + info + "]"))
+	if not ok:
+		_failed += 1
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _fisica(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func _explosoes_de(d: ComboioDrone) -> int:
+	return _contagem.get(d, 0)
+
+
+func _drone(cen: ComboioCenario, pos: Vector3) -> ComboioDrone:
+	var d := ComboioDrone.new()
+	d.construir()
+	d.position = pos
+	cen.add_child(d)
+	d.explodiu.connect(func(_c: Vector3) -> void: _contagem[d] = _contagem.get(d, 0) + 1)
+	return d
+
+
+func _alvo(cen: ComboioCenario, pos: Vector3) -> ComboioPeca:
+	var p := ComboioPeca.new()
+	p.construir("alvo")
+	cen.add_child(p)
+	p.global_position = pos
+	return p
+
+
+## Rumo do drone (ângulo em torno de Y), a partir da direção para a frente (-Z).
+func _rumo(d: ComboioDrone) -> float:
+	var f: Vector3 = -d.global_transform.basis.z
+	return atan2(f.x, f.z)
+
+
+func _run() -> void:
+	await process_frame
+	var t0 := Time.get_ticks_msec()
+	var cen := ComboioCenario.new()
+	cen.construir(1234, true)
+	root.add_child(cen)
+	await process_frame
+	await physics_frame
+	var ax: float = G.BASE_A.x
+	var az: float = G.BASE_A.y
+	var y0: float = cen.terreno.altura_em(ax, az)
+
+	# 1) pairar: sem comando, o drone fica no ar e na horizontal
+	var d1 := _drone(cen, Vector3(ax, y0 + 6.0, az))
+	await _fisica(30)
+	var h_min := d1.global_position.y
+	var h_max := h_min
+	for i in 240:
+		await physics_frame
+		h_min = minf(h_min, d1.global_position.y)
+		h_max = maxf(h_max, d1.global_position.y)
+	# sem comando, o empuxo iguala o peso: não há controle de altitude, então isto só mostra o equilíbrio
+	_check("pairar: sem comando, o empuxo iguala o peso (não sobe nem cai em 4 s)", h_max - h_min < 0.3,
+		"variação %.2f m" % (h_max - h_min))
+	_check("pairar: sem comando, o drone fica na horizontal", d1.global_transform.basis.y.y > 0.998,
+		"cosseno da inclinação %.4f" % d1.global_transform.basis.y.y)
+
+	# 2) subir e bateria
+	var y_antes := d1.global_position.y
+	var bateria_antes := d1.bateria
+	d1.dirigir(0.5, 0.0, 0.0, 0.0)
+	await _fisica(60)
+	var subiu := d1.global_position.y - y_antes
+	_check("subida: acelerador a 50% sobe mais de 1 m em 1 s", subiu > 1.0, "%.2f m" % subiu)
+	_check("bateria: gasta 1 s em 1 s de jogo", absf((bateria_antes - d1.bateria) - 1.0) < 0.05,
+		"gastou %.2f s" % (bateria_antes - d1.bateria))
+	_check("bateria: total de 60 s", ComboioDrone.BATERIA_TOTAL == 60.0)
+
+	# 3) giro: guinada no máximo gira cerca de 4 rad/s
+	var rumo_antes := _rumo(d1)
+	d1.dirigir(0.0, 1.0, 0.0, 0.0)
+	await _fisica(30)
+	var giro := absf(wrapf(_rumo(d1) - rumo_antes, -PI, PI))
+	_check("giro: guinada no máximo gira mais de 1,5 rad em 0,5 s", giro > 1.5, "%.2f rad" % giro)
+	d1.dirigir(0.0, 0.0, 0.0, 0.0)
+	await _fisica(10)
+
+	# 4) bateria zerada: perde o controle e cai, mesmo com o acelerador no máximo
+	var d2 := _drone(cen, Vector3(ax + 30.0, y0 + 10.0, az))
+	d2.bateria = 0.3
+	d2.dirigir(1.0, 0.0, 0.0, 0.0)
+	await _fisica(60)
+	_check("bateria zerada: o drone perde o controle", not d2.tem_controle() and d2.bateria == 0.0,
+		"bateria %.2f" % d2.bateria)
+	var y_zerada := d2.global_position.y
+	await _fisica(30)
+	_check("bateria zerada: não sobe e cai", d2.global_position.y < y_zerada,
+		"de %.2f para %.2f m" % [y_zerada, d2.global_position.y])
+
+	# 5) um drone por jogador por partida
+	var lanc := ComboioLancadorDrone.new()
+	var usou_1 := lanc.registrar_uso(1)
+	var usou_2_de_novo := lanc.registrar_uso(1)
+	var usou_outro := lanc.registrar_uso(2)
+	_check("um drone por jogador: a segunda vez do mesmo jogador é recusada",
+		usou_1 and not usou_2_de_novo and not lanc.pode_lancar(1))
+	_check("um drone por jogador: outro jogador ainda tem o seu", usou_outro and lanc.pode_lancar(3))
+	lanc.reiniciar()
+	_check("um drone por jogador: uma nova partida libera de novo", lanc.pode_lancar(1))
+
+	# 6) carga: dano linear dentro do raio
+	var d3 := _drone(cen, Vector3(ax, y0 + 1.5, az))
+	d3.dirigir(0.0, 0.0, 0.0, 0.0)
+	await _fisica(20)
+	var alvo_perto := _alvo(cen, d3.global_position + Vector3(2.0, 0.0, 0.0))
+	await _fisica(2)
+	d3.detonar()
+	await _fisica(2)
+	var esperado := 100.0 * (1.0 - 2.0 / 3.0)
+	_check("carga: alvo a 2 m de um raio de 3 m leva dano linear (cerca de 33)",
+		absf(alvo_perto.dano_recebido - esperado) < 2.0, "dano=%.1f" % alvo_perto.dano_recebido)
+	_check("carga: detonação emite o sinal uma vez, e o drone some", _explosoes_de(d3) == 1 and not d3.visible and not d3.tem_controle())
+
+	# 7) raio configurável: com raio de 1,5 m, o mesmo alvo a 2 m não é atingido
+	var d4 := _drone(cen, Vector3(ax, y0 + 1.5, az + 8.0))
+	d4.raio_explosao = 1.5
+	d4.dirigir(0.0, 0.0, 0.0, 0.0)
+	await _fisica(20)
+	var alvo_longe := _alvo(cen, d4.global_position + Vector3(2.0, 0.0, 0.0))
+	await _fisica(2)
+	d4.detonar()
+	await _fisica(2)
+	_check("raio: com raio de 1,5 m, alvo a 2 m não leva dano", alvo_longe.dano_recebido == 0.0,
+		"dano=%.1f" % alvo_longe.dano_recebido)
+
+	# 8) cobertura: parede entre a carga e o alvo reduz o dano para 30%
+	var d5 := _drone(cen, Vector3(ax + 14.0, y0 + 1.5, az - 16.0))
+	d5.dirigir(0.0, 0.0, 0.0, 0.0)
+	await _fisica(20)
+	var alvo_coberto := _alvo(cen, d5.global_position + Vector3(2.0, 0.0, 0.0))
+	var parede := StaticBody3D.new()
+	var forma_parede := CollisionShape3D.new()
+	var caixa := BoxShape3D.new()
+	caixa.size = Vector3(0.3, 2.0, 2.0)
+	forma_parede.shape = caixa
+	parede.add_child(forma_parede)
+	cen.add_child(parede)
+	parede.global_position = d5.global_position + Vector3(1.0, 0.2, 0.0)
+	await _fisica(3)
+	d5.detonar()
+	await _fisica(2)
+	_check("cobertura: parede entre a carga e o alvo reduz o dano para cerca de 30%",
+		absf(alvo_coberto.dano_recebido - esperado * 0.3) < 1.0,
+		"dano=%.1f (sem parede seria %.1f)" % [alvo_coberto.dano_recebido, esperado])
+
+	# 9) vínculo de controle: dano reduz a vida do vínculo; zerado, o drone para de responder e cai
+	var perdidos := [0]
+	var d6 := _drone(cen, Vector3(ax - 14.0, y0 + 6.0, az + 6.0))
+	d6.vinculo_perdido.connect(func() -> void: perdidos[0] += 1)
+	d6.dirigir(0.0, 0.0, 0.0, 0.0)
+	await _fisica(20)
+	d6.receber_dano(10.0)
+	_check("vínculo: dano parcial reduz a vida do vínculo e o drone segue respondendo",
+		d6.vinculo == 20.0 and d6.tem_controle() and perdidos[0] == 0, "vínculo %.1f" % d6.vinculo)
+	d6.receber_dano(40.0)
+	_check("vínculo: zerado, o drone perde o controle e o sinal sai uma vez",
+		d6.vinculo == 0.0 and not d6.tem_controle() and perdidos[0] == 1)
+	var y_perdido := d6.global_position.y
+	d6.dirigir(1.0, 0.0, 0.0, 0.0)
+	await _fisica(30)
+	_check("vínculo: sem controle, o acelerador não sobe o drone", d6.global_position.y < y_perdido,
+		"de %.2f para %.2f m" % [y_perdido, d6.global_position.y])
+
+	# 10) detonação ao bater: solto de 4 m, o drone bate no chão e detona uma vez
+	var d7 := _drone(cen, Vector3(ax - 25.0, y0 + 4.0, az - 25.0))
+	d7.dirigir(-1.0, 0.0, 0.0, 0.0)
+	await _fisica(120)
+	_check("impacto: o drone solto de 4 m bate no chão e detona uma vez",
+		_explosoes_de(d7) == 1 and not d7.visible, "explosões=%d" % _explosoes_de(d7))
+
+	# 11) câmera em primeira pessoa: filha do drone e apontando para a frente dele
+	var frente_cam: Vector3 = -d1.camera.global_transform.basis.z
+	var frente_drone: Vector3 = -d1.global_transform.basis.z
+	_check("câmera em primeira pessoa: é filha do drone e aponta para a frente dele",
+		d1.camera != null and d1.camera.get_parent() == d1 and frente_cam.dot(frente_drone) > 0.99)
+
+	var t_total := Time.get_ticks_msec() - t0
+	print("tempo total do teste: %d ms (headless; não é medida de celular)" % t_total)
+	print("---")
+	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES DO DRONE PASSARAM")
+	quit(1 if _failed > 0 else 0)

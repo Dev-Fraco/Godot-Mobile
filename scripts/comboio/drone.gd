@@ -1,0 +1,119 @@
+class_name ComboioDrone
+extends RigidBody3D
+## Drone FPV do Comboio Fantasma. Modo acro: o jogador comanda subida (acelerador de -1 a 1; 0 = paira), guinada,
+## arfagem e rolagem. Bateria de 60 s. Carga explosiva: detona ao bater no mapa ou em um corpo com velocidade acima de
+## LIMIAR_IMPACTO, ou ao receber detonar(). O raio é configurável (raio_explosao).
+## Vínculo de controle: dano no drone reduz a vida do vínculo; com o vínculo zerado ele deixa de responder e cai.
+## O limite de um drone por jogador por partida fica em ComboioLancadorDrone.
+
+signal explodiu(centro: Vector3)
+signal vinculo_perdido
+
+const BATERIA_TOTAL := 60.0
+const MASSA := 1.2
+const VIDA_VINCULO := 30.0
+const VELOC_GIRO := 4.0            # rad/s com o comando de giro no máximo
+const LIMIAR_IMPACTO := 3.0        # m/s no choque que detona a carga
+const FORCA_EXPLOSAO := 60.0
+const DANO_CENTRO := 100.0
+const RAIO_PADRAO := 3.0
+
+var raio_explosao := RAIO_PADRAO
+var bateria := BATERIA_TOTAL
+var vinculo := VIDA_VINCULO
+var camera: Camera3D
+
+var _explodido := false
+var _acel := 0.0
+var _guinada := 0.0
+var _arfagem := 0.0
+var _rolagem := 0.0
+var _gravidade := 9.8
+var _detonar_pendente := false
+var _velocidade_anterior := Vector3.ZERO   # velocidade antes do choque: quando body_entered chega, o solver já a reduziu
+
+
+func construir() -> void:
+	mass = MASSA
+	can_sleep = false
+	contact_monitor = true
+	max_contacts_reported = 4
+	_gravidade = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var forma := CollisionShape3D.new()
+	var esfera := SphereShape3D.new()
+	esfera.radius = 0.18
+	forma.shape = esfera
+	add_child(forma)
+	var malha := MeshInstance3D.new()
+	var caixa := BoxMesh.new()
+	caixa.size = Vector3(0.36, 0.08, 0.36)
+	malha.mesh = caixa
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.15, 0.15, 0.17)
+	malha.material_override = mat
+	add_child(malha)
+	# câmera em primeira pessoa, olhando para a frente do drone (o Godot olha para -Z)
+	camera = Camera3D.new()
+	camera.position = Vector3(0.0, 0.05, -0.12)
+	camera.fov = 80.0
+	add_child(camera)
+	add_to_group(&"alvo_explosao")
+	body_entered.connect(_ao_bater)
+
+
+func _physics_process(delta: float) -> void:
+	if _explodido:
+		return
+	_velocidade_anterior = linear_velocity
+	if _detonar_pendente:
+		detonar()
+		return
+	bateria = maxf(0.0, bateria - delta)
+	if not tem_controle():
+		return
+	# empuxo no eixo do drone; 0 de acelerador é o peso exato, então ele paira
+	apply_central_force(global_transform.basis.y * mass * _gravidade * (1.0 + _acel))
+	# modo acro: a velocidade de giro segue o comando, e sem comando o drone fica parado no ar
+	angular_velocity = global_transform.basis * Vector3(_arfagem, _guinada, -_rolagem) * VELOC_GIRO
+
+
+## Comando do jogador: acelerador de -1 a 1 (0 paira), guinada, arfagem e rolagem de -1 a 1.
+func dirigir(acel: float, guinada: float, arfagem: float, rolagem: float) -> void:
+	_acel = clampf(acel, -1.0, 1.0)
+	_guinada = clampf(guinada, -1.0, 1.0)
+	_arfagem = clampf(arfagem, -1.0, 1.0)
+	_rolagem = clampf(rolagem, -1.0, 1.0)
+
+
+func tem_controle() -> bool:
+	return not _explodido and bateria > 0.0 and vinculo > 0.0
+
+
+## Dano vindo de explosões e tiros: reduz a vida do vínculo de controle.
+func receber_dano(quantidade: float) -> void:
+	if _explodido or quantidade <= 0.0:
+		return
+	var antes := vinculo
+	vinculo = maxf(0.0, vinculo - quantidade)
+	if antes > 0.0 and vinculo <= 0.0:
+		vinculo_perdido.emit()
+
+
+## Detona a carga. Chamar de _physics_process (ou com call_deferred), pois usa consulta de física para a cobertura.
+func detonar() -> void:
+	if _explodido:
+		return
+	_explodido = true
+	_detonar_pendente = false
+	var centro := global_position
+	ComboioExplosao.aplicar(get_tree(), self, centro, raio_explosao, FORCA_EXPLOSAO, DANO_CENTRO)
+	explodiu.emit(centro)
+	remove_from_group(&"alvo_explosao")
+	freeze = true
+	visible = false
+	set_physics_process(false)
+
+
+func _ao_bater(_corpo: Node) -> void:
+	if not _explodido and _velocidade_anterior.length() > LIMIAR_IMPACTO:
+		_detonar_pendente = true

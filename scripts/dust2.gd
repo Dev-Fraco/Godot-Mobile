@@ -89,6 +89,7 @@ func _build_field() -> void:
 	_monta_luzes(mapa)
 	_monta_placas(mapa)
 	_monta_objetivos(mapa)
+	_monta_identidade(mapa)
 	_monta_minimapa()
 	# arsenal dentro da Base A (a estante é o único jeito de escolher armas no mapa)
 	var estante := Prateleira.new()
@@ -261,6 +262,74 @@ func _monta_objetivos(mapa: Node3D) -> void:
 		placa.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		placa.position = Vector3(centro.x, 3.0, centro.y)
 		mapa.add_child(placa)
+
+
+## Identidade das bases (decoração, sem colisão): faixa da cor do time no rodapé das paredes de azulejo que dão para o
+## chão da base, janelas com moldura, uma porta de madeira por base e uma luz da cor do time no centro de cada base.
+const CORES_LUZ_BASE := {"Base A": Color(0.8, 0.9, 1.0), "Base B": Color(1.0, 0.8, 0.55)}
+
+func _monta_identidade(mapa: Node3D) -> void:
+	var raiz := Node3D.new()
+	raiz.name = "identidade_bases"
+	mapa.add_child(raiz)
+	var vidro := StandardMaterial3D.new()
+	vidro.albedo_color = Color(0.12, 0.2, 0.26)
+	vidro.metallic = 0.3
+	vidro.roughness = 0.15
+	var moldura := StandardMaterial3D.new()
+	moldura.albedo_color = Color(0.85, 0.86, 0.86)
+	moldura.roughness = 0.6
+	var madeira := StandardMaterial3D.new()
+	madeira.albedo_color = Color(0.36, 0.22, 0.13)
+	madeira.roughness = 0.7
+	for t in DADOS.TRILHOS:
+		var faixa := StandardMaterial3D.new()
+		faixa.albedo_color = CORES_BASE[t[0]]
+		faixa.roughness = 0.5
+		_caixa_na_parede(raiz, Vector3(t[1], 0.95, t[2]), t[3], t[4], t[5], 0.14, 0.05, faixa)
+	for j in DADOS.JANELAS:
+		var centro := Vector3(j[1] + j[3] * 0.04, 1.9, j[2] + j[4] * 0.04)
+		_caixa_na_parede(raiz, centro, j[3], j[4], 1.2, 1.1, 0.03, vidro)
+		_moldura(raiz, centro, j[3], j[4], 1.5, 1.4, 0.1, moldura)
+	for p in DADOS.PORTAS:
+		var centro := Vector3(p[1] + p[3] * 0.04, 1.1, p[2] + p[4] * 0.04)
+		_caixa_na_parede(raiz, centro, p[3], p[4], 1.0, 2.2, 0.08, madeira)
+		_moldura(raiz, centro, p[3], p[4], 1.2, 2.35, 0.1, moldura)
+	for i in DADOS.BASES.size():
+		var base: String = DADOS.MARCAS_ENTRADA[i][0]
+		var luz := OmniLight3D.new()
+		luz.name = "identidade_luz_" + base.substr(base.length() - 1, 1)
+		luz.light_color = CORES_LUZ_BASE[base]
+		luz.light_energy = 1.0
+		luz.omni_range = 12.0
+		luz.shadow_enabled = false
+		raiz.add_child(luz)
+		luz.position = DADOS.BASES[i] + Vector3(0.0, 2.6, 0.0)
+
+
+## Caixa plana sobre uma parede, sem colisão: largura ao longo da parede, altura e espessura para fora dela.
+## A normal (nx, nz) aponta para o chão da base.
+func _caixa_na_parede(pai: Node3D, pos: Vector3, nx: float, nz: float, largura: float, altura: float, espessura: float,
+		mat: Material) -> void:
+	var ao_longo_x := 1.0 if nz != 0.0 else 0.0
+	var malha := BoxMesh.new()
+	malha.size = Vector3(largura * ao_longo_x + espessura * (1.0 - ao_longo_x), altura,
+		largura * (1.0 - ao_longo_x) + espessura * ao_longo_x)
+	var caixa := MeshInstance3D.new()
+	caixa.mesh = malha
+	caixa.material_override = mat
+	caixa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	caixa.position = pos
+	pai.add_child(caixa)
+
+
+## Moldura de quatro barras em volta de um vão (janela ou porta).
+func _moldura(pai: Node3D, centro: Vector3, nx: float, nz: float, largura: float, altura: float, grossura: float,
+		mat: Material) -> void:
+	var ao_longo := Vector3(absf(nz), 0.0, absf(nx))
+	for s in [-1.0, 1.0]:
+		_caixa_na_parede(pai, centro + ao_longo * s * (largura - grossura) * 0.5, nx, nz, grossura, altura, grossura, mat)
+		_caixa_na_parede(pai, centro + Vector3(0.0, s * (altura - grossura) * 0.5, 0.0), nx, nz, largura, grossura, grossura, mat)
 
 
 ## Marcas dos objetivos para o minimapa: letra e cor de cada base, com a posição no mundo.

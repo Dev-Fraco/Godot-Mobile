@@ -122,8 +122,24 @@ func _run() -> void:
 	_check("toda célula andável tem nome", sem_nome == 0, "sem nome=%d" % sem_nome)
 
 	# luminárias no teto do túnel e placas com o nome das áreas
-	var luzes := mapa_node.find_children("*", "OmniLight3D", true, false).size() if mapa_node != null else -1
+	var luzes := 0
+	if mapa_node != null:
+		for n in mapa_node.find_children("*", "OmniLight3D", true, false):
+			if not str(n.name).begins_with("identidade_"):
+				luzes += 1
 	_check("luminárias do túnel (5)", luzes == D.LUZES.size() and luzes == 5, "n=%d" % luzes)
+
+	# identidade das bases: trilhos da cor do time, janelas, uma porta por base e uma luz por base; nada tem colisão
+	var raiz := mapa_node.find_child("identidade_bases", true, false) if mapa_node != null else null
+	_check("identidade das bases: 2 portas e 4 janelas", D.PORTAS.size() == 2 and D.JANELAS.size() == 4 and D.TRILHOS.size() >= 6,
+		"portas=%d janelas=%d trilhos=%d" % [D.PORTAS.size(), D.JANELAS.size(), D.TRILHOS.size()])
+	var luzes_base := raiz.find_children("identidade_luz_*", "OmniLight3D", false, false).size() if raiz != null else -1
+	_check("uma luz por base (A e B)", luzes_base == 2, "n=%d" % luzes_base)
+	var com_colisao_id := 0
+	if raiz != null:
+		for n in raiz.find_children("*", "CollisionObject3D", true, false):
+			com_colisao_id += 1
+	_check("identidade sem colisão", raiz != null and com_colisao_id == 0, "com colisão=%d" % com_colisao_id)
 	var placas := 0
 	if mapa_node != null:
 		for n in mapa_node.find_children("*", "Label3D", true, false):

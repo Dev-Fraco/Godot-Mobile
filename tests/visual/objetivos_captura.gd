@@ -61,5 +61,20 @@ func _run() -> void:
 	_camera(Vector3(-22.0, 6.0, 30.0), Vector3(-22.0, 0.0, 22.0))
 	await _salva("obj_04_minimapa_letras")
 
+	# 5) dentro das bases, com os bots e companheiros escondidos (eles ficam parados dentro das bases e tapam a vista)
+	for n in get_nodes_in_group("targets") + get_nodes_in_group("allies"):
+		(n as Node3D).visible = false
+	# dentro da Base A: a porta no muro do sul e as janelas no muro do oeste
+	_camera(Vector3(-36.0, 1.6, 36.0), Vector3(-39.0, 1.2, 40.5))
+	await _salva("obj_05_base_a_porta_sul")
+	_camera(Vector3(-40.0, 1.6, 33.0), Vector3(-48.0, 1.5, 31.0))
+	await _salva("obj_06_base_a_janelas_oeste")
+
+	# 6) dentro da Base B: a porta no muro do leste e as janelas no muro do norte
+	_camera(Vector3(44.0, 1.6, -36.0), Vector3(48.0, 1.2, -31.0))
+	await _salva("obj_07_base_b_porta_leste")
+	_camera(Vector3(40.0, 1.6, -28.0), Vector3(39.0, 1.5, -40.0))
+	await _salva("obj_08_base_b_janelas_norte")
+
 	print("FIM")
 	quit(0)

@@ -8,7 +8,8 @@ Saídas (rodar: python3 desenho.py):
                             Q chão sobre a rocha do túnel (a rocha vai até o subsolo, em preto)
                     parede: K concreto alto (4 m)  T azulejo (3,5 m, bases)  E concreto enfeitado (3,5 m)
                             B tijolo (3 m)  L muro baixo (1,2 m)  P preto (3 m, boca do túnel)
-  scripts/dust2_dados.gd  nomes das áreas, bases, luminárias e placas (o jogo lê este arquivo)
+  scripts/dust2_dados.gd  nomes das áreas, bases, luminárias, placas, entradas dos objetivos A e B e a identidade
+                          de cada base (faixas, janelas e porta, sem colisão). O jogo lê este arquivo.
 
 Eixos: coluna = x (oeste -> leste), linha = z (norte -> sul). Célula (c, r): x = -60 + 2c + 1, z = -50 + 2r + 1.
 Layout girado 180 graus: Base A (sudoeste) e Base B (nordeste) são iguais, e o túnel passa na vertical pelo centro,
@@ -276,6 +277,86 @@ for base, sub in OBJETIVOS:
     MARCAS_ENTRADA.append((base, sub, cels))
 print("entradas dos objetivos:", [(base, len(cels)) for base, _, cels in MARCAS_ENTRADA])
 
+# --- identidade de cada base (decoração, sem colisão): faixa da cor do time no rodapé das paredes de azulejo que dão
+# para o chão da base, janelas nos trechos longos, uma porta no maior trecho. Trecho = paredes 'T' encostadas em linha,
+# com a mesma direção (a normal aponta da parede para o chão).
+DIRECOES = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+
+
+def faces_da_base(nome_base):
+    faces = set()
+    for c in range(W):
+        for r in range(H):
+            if not passavel[r][c] or not nome_sup(c, r).startswith(nome_base):
+                continue
+            for dc, dr in DIRECOES:
+                wc, wr = c + dc, r + dr
+                if 0 <= wc < W and 0 <= wr < H and g[wr][wc] == "#" and Z[wr][wc] == "T":
+                    faces.add((wc, wr, -dc, -dr))
+    return faces
+
+
+def trechos(faces):
+    """Agrupa as faces de mesma normal, em linha e encostadas: [((nc, nr), linha, [índices])]."""
+    out = []
+    for nc, nr in sorted({(f[2], f[3]) for f in faces}):
+        linhas = {}
+        for wc, wr, a, b in faces:
+            if (a, b) != (nc, nr):
+                continue
+            if nc != 0:
+                linhas.setdefault(wc, []).append(wr)
+            else:
+                linhas.setdefault(wr, []).append(wc)
+        for linha in sorted(linhas):
+            idxs = sorted(linhas[linha])
+            corrida = [idxs[0]]
+            for i in idxs[1:]:
+                if i == corrida[-1] + 1:
+                    corrida.append(i)
+                else:
+                    out.append(((nc, nr), linha, corrida))
+                    corrida = [i]
+            out.append(((nc, nr), linha, corrida))
+    return out
+
+
+def ponto_na_face(normal, linha, i):
+    """Ponto (x, z) na face da parede, no meio da célula i de um trecho."""
+    nc, nr = normal
+    if nc != 0:
+        return (-60.0 + 2 * linha + 1 + nc, -50.0 + 2 * i + 1)
+    return (-60.0 + 2 * i + 1, -50.0 + 2 * linha + 1 + nr)
+
+
+TRILHOS = []    # [base, x, z, normal_x, normal_z, comprimento]
+JANELAS = []    # [base, x, z, normal_x, normal_z]
+PORTAS = []     # [base, x, z, normal_x, normal_z]
+for base, _sub, _cels in MARCAS_ENTRADA:
+    trechos_base = trechos(faces_da_base(base))
+    if not trechos_base:
+        raise SystemExit("base sem parede de azulejo voltada para o chão: %s" % base)
+    porta = max(trechos_base, key=lambda t: len(t[2]))      # o maior trecho recebe a porta
+    if len(porta[2]) < 3:
+        raise SystemExit("base sem trecho de 3 células para a porta: %s" % base)
+    for normal, linha, idxs in trechos_base:
+        n = len(idxs)
+        a = ponto_na_face(normal, linha, idxs[0])
+        b = ponto_na_face(normal, linha, idxs[-1])
+        meio = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        TRILHOS.append((base, meio[0], meio[1], normal[0], normal[1], 2.0 * n))
+        if (normal, linha, idxs) == porta:
+            p = ponto_na_face(normal, linha, idxs[n // 2])
+            PORTAS.append((base, p[0], p[1], normal[0], normal[1]))
+            continue
+        if n < 3:
+            continue
+        escolhidos = [idxs[n // 4], idxs[(3 * n) // 4]] if n >= 6 else [idxs[n // 2]]
+        for i in escolhidos:
+            p = ponto_na_face(normal, linha, i)
+            JANELAS.append((base, p[0], p[1], normal[0], normal[1]))
+print("identidade das bases: trilhos", len(TRILHOS), "janelas", len(JANELAS), "portas", len(PORTAS))
+
 # --- saídas
 with open(os.path.join(AQUI, "grade.txt"), "w") as f:
     for row in g:
@@ -319,6 +400,12 @@ linhas += ["const MARCAS_ENTRADA := ["]
 for base, sub, cels in MARCAS_ENTRADA:
     linhas += ['\t["%s", "%s", [%s]],' % (base, sub, ", ".join("[%d, %d]" % (c, r) for c, r in cels))]
 linhas += ["]", ""]
+linhas += ["## Identidade das bases (decoração, sem colisão). Trilho: [base, x, z, normal_x, normal_z, comprimento];",
+           "## janela e porta: [base, x, z, normal_x, normal_z]. A normal aponta da parede para o chão da base."]
+linhas += ["const TRILHOS := ["] + ['\t["%s", %.2f, %.2f, %d, %d, %.1f],' % (b, x, z, nx, nz, comp)
+                                     for b, x, z, nx, nz, comp in TRILHOS] + ["]", ""]
+linhas += ["const JANELAS := ["] + ['\t["%s", %.2f, %.2f, %d, %d],' % (b, x, z, nx, nz) for b, x, z, nx, nz in JANELAS] + ["]", ""]
+linhas += ["const PORTAS := ["] + ['\t["%s", %.2f, %.2f, %d, %d],' % (b, x, z, nx, nz) for b, x, z, nx, nz in PORTAS] + ["]", ""]
 with open(os.path.join(SCRIPTS, "dust2_dados.gd"), "w") as f:
     f.write("\n".join(linhas) + "\n")
 

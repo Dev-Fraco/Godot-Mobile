@@ -297,3 +297,27 @@ const MARCAS_ENTRADA := [
 	["Base B", "Base B · Entrada Oeste", [[45, 5], [46, 5], [45, 6], [46, 6], [45, 7], [46, 7], [45, 8], [46, 8], [45, 9], [46, 9], [45, 10], [46, 10], [45, 11], [46, 11], [45, 12], [46, 12], [45, 13], [46, 13]]],
 ]
 
+## Identidade das bases (decoração, sem colisão). Trilho: [base, x, z, normal_x, normal_z, comprimento];
+## janela e porta: [base, x, z, normal_x, normal_z]. A normal aponta da parede para o chão da base.
+const TRILHOS := [
+	["Base A", -34.00, 21.00, -1, 0, 2.0],
+	["Base A", -39.00, 40.00, 0, -1, 18.0],
+	["Base A", -32.00, 22.00, 0, 1, 4.0],
+	["Base A", -48.00, 31.00, 1, 0, 18.0],
+	["Base B", 48.00, -31.00, -1, 0, 18.0],
+	["Base B", 32.00, -22.00, 0, -1, 4.0],
+	["Base B", 39.00, -40.00, 0, 1, 18.0],
+]
+
+const JANELAS := [
+	["Base A", -48.00, 27.00, 1, 0],
+	["Base A", -48.00, 35.00, 1, 0],
+	["Base B", 35.00, -40.00, 0, 1],
+	["Base B", 43.00, -40.00, 0, 1],
+]
+
+const PORTAS := [
+	["Base A", -39.00, 40.00, 0, -1],
+	["Base B", 48.00, -31.00, -1, 0],
+]
+

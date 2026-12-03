@@ -1,28 +1,30 @@
 extends "res://scripts/main.gd"
 ## Mapa estilo Dust 2 com layout próprio (inspirado no mapa, sem geometria ou texturas do original).
-## A geometria vem de assets/mapas/dust2/dust2.glb (tools/dust2/construir_glb.py, a partir de grade.txt e zonas.txt).
+## A geometria vem de assets/mapas/dust2/dust2.glb (tools/dust2/construir_glb.py). A grade, as zonas, os nomes das
+## áreas, as bases, as luminárias e as placas vêm de scripts/dust2_dados.gd (gerado por tools/dust2/desenho.py).
 ## Os materiais são shaders procedurais, sem texturas baixadas: o chão mistura grama, terra, concreto e piso rachado
-## em degradê (shaders/mapa/chao.gdshader, com o mapa de pesos zonas_chao.png); as paredes e o túnel usam
-## shaders/mapa/superficie.gdshader (inclusive o tijolo). A grama é um MultiMesh de lâminas (grama.gdshader) que se
-## dobra com a pisada. As pegadas ficam num mapa de textura (rastro) que o chão e a grama leem.
+## em degradê (chao.gdshader); paredes, túnel e tijolo usam superficie.gdshader. A grama é um MultiMesh de lâminas
+## (grama.gdshader) que se dobra com a pisada. As pegadas ficam num mapa de textura (rastro) que o chão e a grama leem.
+## O minimapa do HUD desenha a grade com as cores das zonas, gira com a câmera e mostra o nome da área.
 
 const MAPA := preload("res://assets/mapas/dust2/dust2.glb")
 const SUPERFICIE := preload("res://shaders/mapa/superficie.gdshader")
 const CHAO := preload("res://shaders/mapa/chao.gdshader")
 const GRAMA := preload("res://shaders/mapa/grama.gdshader")
 const PESOS_CHAO := preload("res://assets/mapas/dust2/zonas_chao.png")
-## Spawn dos Terroristas (sudoeste) e dos Contra-Terroristas (nordeste), em metros.
-const SPAWN_T := Vector3(-39.0, 0.0, 37.0)
-const SPAWN_CT := Vector3(29.0, 0.0, -44.0)
+const DADOS := preload("res://scripts/dust2_dados.gd")
 ## Área coberta pelo mapa de pesos do chão e pelo de pegadas, em metros (origem no canto noroeste).
 const CHAO_ORIGEM := Vector2(-60.0, -50.0)
 const CHAO_TAMANHO := Vector2(120.0, 100.0)
+const TAM := 2.0                # metros por célula da grade
 ## Pegadas: mapa de 20 pixels por metro (1 pixel = 5 cm). Cada passo marca um pé, alternando os lados.
 const PX_PEGADA := 20.0
-const PASSO_S := 0.36          # intervalo entre um pé e o outro
-const PE_LATERAL := 0.11       # distância de cada pé ao centro do corpo
-const PASSO_MIN := 1.2         # velocidade (m/s) abaixo da qual não há pegada
-const LAMINAS := 15000         # número de lâminas de grama
+const PASSO_S := 0.36           # intervalo entre um pé e o outro
+const PE_LATERAL := 0.11        # distância de cada pé ao centro do corpo
+const PASSO_MIN := 1.2          # velocidade (m/s) abaixo da qual não há pegada
+const LAMINAS := 15000          # número de lâminas de grama
+const RAIO_MINIMAPA := 40.0     # metros do centro do minimapa até a borda
+const PX_MINIMAPA := 4          # pixels por célula no mapa do minimapa (uma célula = 2 m)
 ## Texturas do chão, uma por camada do mapa de pesos (R, G, B, A): cores, escala (m por ciclo) e relevo.
 const CAMADAS_CHAO := [
 	{"cor_a": Color(0.11, 0.19, 0.07), "cor_b": Color(0.2, 0.28, 0.1), "escala": 1.4, "relevo": 0.8},          # grama
@@ -32,49 +34,59 @@ const CAMADAS_CHAO := [
 ]
 ## Material de cada parte que não é chão (nome do objeto no .glb): modo do shader, cores e escala.
 const MATERIAIS := {
-	"piso_subterraneo": {"modo": 2, "cor_a": Color(0.24, 0.24, 0.23), "cor_b": Color(0.33, 0.32, 0.3), "escala": 2.0, "relevo": 0.8},
+	"piso_subterraneo": {"modo": 8, "cor_a": Color(0.03, 0.03, 0.035), "cor_b": Color(0.07, 0.07, 0.075), "escala": 1.5, "relevo": 0.6},
+	"teto_subterraneo": {"modo": 8, "cor_a": Color(0.03, 0.03, 0.035), "cor_b": Color(0.07, 0.07, 0.075), "escala": 1.5, "relevo": 0.6},
+	"solo_subterraneo": {"modo": 8, "cor_a": Color(0.03, 0.03, 0.035), "cor_b": Color(0.07, 0.07, 0.075), "escala": 1.5, "relevo": 0.6},
+	"parede_tunel": {"modo": 8, "cor_a": Color(0.03, 0.03, 0.035), "cor_b": Color(0.07, 0.07, 0.075), "escala": 1.5, "relevo": 0.6},
 	"parede_azulejo": {"modo": 4, "cor_a": Color(0.8, 0.84, 0.86), "cor_b": Color(0.55, 0.57, 0.55), "escala": 0.6, "relevo": 0.6},
 	"parede_concreto": {"modo": 2, "cor_a": Color(0.46, 0.45, 0.43), "cor_b": Color(0.58, 0.57, 0.54), "escala": 2.0, "relevo": 0.9},
 	"parede_enfeitada": {"modo": 2, "cor_a": Color(0.63, 0.57, 0.47), "cor_b": Color(0.73, 0.67, 0.57), "escala": 2.0, "relevo": 1.0},
 	"parede_tijolo": {"modo": 7, "cor_a": Color(0.5, 0.22, 0.16), "cor_b": Color(0.62, 0.3, 0.2), "escala": 1.0, "relevo": 0.4},
 	"parede_baixa": {"modo": 2, "cor_a": Color(0.5, 0.48, 0.45), "cor_b": Color(0.6, 0.58, 0.55), "escala": 2.0, "relevo": 0.9},
-	"parede_curva": {"modo": 2, "cor_a": Color(0.55, 0.52, 0.47), "cor_b": Color(0.66, 0.62, 0.56), "escala": 2.0, "relevo": 0.9},
 	"portal": {"modo": 2, "cor_a": Color(0.42, 0.4, 0.38), "cor_b": Color(0.52, 0.5, 0.47), "escala": 2.0, "relevo": 0.9},
 	"enfeites": {"modo": 2, "cor_a": Color(0.5, 0.45, 0.4), "cor_b": Color(0.6, 0.55, 0.5), "escala": 1.2, "relevo": 1.2},
-	"solo_subterraneo": {"modo": 6, "cor_a": Color(0.27, 0.2, 0.13), "cor_b": Color(0.4, 0.3, 0.2), "escala": 1.5, "relevo": 1.0},
-	"teto_subterraneo": {"modo": 6, "cor_a": Color(0.27, 0.2, 0.13), "cor_b": Color(0.4, 0.3, 0.2), "escala": 1.5, "relevo": 1.0},
 	"pilares": {"modo": 2, "cor_a": Color(0.5, 0.48, 0.45), "cor_b": Color(0.6, 0.58, 0.55), "escala": 2.0, "relevo": 0.7},
 }
+## Cores do minimapa por zona (chão e parede) e das bases.
+const CORES_CHAO := {"G": Color(0.28, 0.45, 0.2), "D": Color(0.45, 0.34, 0.22), "C": Color(0.58, 0.58, 0.56),
+	"R": Color(0.5, 0.5, 0.46), "V": Color(0.52, 0.52, 0.54), "Q": Color(0.58, 0.58, 0.56), "U": Color(0.07, 0.07, 0.08)}
+const CORES_PAREDE := {"K": Color(0.22, 0.22, 0.24), "T": Color(0.86, 0.88, 0.9), "E": Color(0.7, 0.6, 0.45),
+	"B": Color(0.6, 0.28, 0.2), "L": Color(0.45, 0.45, 0.46), "P": Color(0.05, 0.05, 0.06)}
+const CORES_BASE := {"Base A": Color(0.3, 0.6, 1.0), "Base B": Color(1.0, 0.6, 0.25)}
 
 var _jogador: Player = null
 var _rastro_img: Image
 var _rastro_tex: ImageTexture
 var _grama_mat: ShaderMaterial
+var _mapa_tex: ImageTexture
 var _passo_t := 0.0
 var _pe_esquerdo := true
 
 
 func _posicao_inicial() -> Vector3:
-	return SPAWN_T
+	return DADOS.BASES[0]
 
 
 func _build_field() -> void:
 	var mapa := MAPA.instantiate() as Node3D
 	mapa.name = "Mapa"
 	add_child(mapa)
+	add_to_group("mapa_grade")       # o HUD desenha o minimapa com este nó
 	_rastro_img = Image.create(int(CHAO_TAMANHO.x * PX_PEGADA), int(CHAO_TAMANHO.y * PX_PEGADA), false, Image.FORMAT_R8)
 	_rastro_tex = ImageTexture.create_from_image(_rastro_img)
 	for mi in _malhas(mapa):
 		mi.material_override = _material_chao() if mi.name == "chao" else _material(mi.name)
 		mi.create_trimesh_collision()     # colisão estática com o formato exato de cada parte
 	_monta_grama()
-	# arsenal perto do spawn T (a estante é o único jeito de escolher armas no mapa)
+	_monta_luzes(mapa)
+	_monta_placas(mapa)
+	_monta_minimapa()
+	# arsenal dentro da Base A (a estante é o único jeito de escolher armas no mapa)
 	var estante := Prateleira.new()
 	estante.name = "Prateleira"
 	add_child(estante)
 	estante.expor(WeaponConfig.catalogo(), ScopeConfig.catalogo())
-	estante.position = Vector3(-46.0, 0.0, 44.0)
-	# equipamentos fora da passagem da rampa (a entrada do túnel fica em z entre 42 e 44)
+	estante.position = Vector3(-46.5, 0.0, 26.0)
 	_place_pickup("helmet", 2, Vector3(-42.0, 0.0, 34.0))
 	_place_pickup("vest", 2, Vector3(-40.0, 0.0, 34.0))
 
@@ -83,9 +95,9 @@ func _physics_process(delta: float) -> void:
 	var jog := _acha_jogador()
 	if jog == null:
 		return
-	# rede de segurança: quem cai para fora do mapa volta ao spawn T
+	# rede de segurança: quem cai para fora do mapa volta à Base A
 	if jog.global_position.y < -12.0:
-		jog.global_position = SPAWN_T + Vector3(0.0, 0.5, 0.0)
+		jog.global_position = DADOS.BASES[0] + Vector3(0.0, 0.5, 0.0)
 		jog.velocity = Vector3.ZERO
 		return
 	_pegadas(jog, delta)
@@ -98,6 +110,7 @@ func _acha_jogador() -> Player:
 		for c in get_children():
 			if c is Player:
 				_jogador = c as Player
+				_jogador.renascimentos = DADOS.BASES.duplicate()   # as duas bases de renascer
 	return _jogador
 
 
@@ -138,6 +151,111 @@ func _material(parte: String) -> ShaderMaterial:
 	mat.set_shader_parameter("escala", float(p["escala"]))
 	mat.set_shader_parameter("relevo", float(p["relevo"]))
 	return mat
+
+
+## Luminárias no teto do túnel: uma caixa emissiva e uma luz quente por ponto (DADOS.LUZES).
+func _monta_luzes(mapa: Node3D) -> void:
+	var caixa := BoxMesh.new()
+	caixa.size = Vector3(0.6, 0.08, 0.3)
+	var lente := StandardMaterial3D.new()
+	lente.albedo_color = Color(0.12, 0.12, 0.12)
+	lente.emission_enabled = true
+	lente.emission = Color(1.0, 0.92, 0.75)
+	lente.emission_energy_multiplier = 2.5
+	for p in DADOS.LUZES:
+		var no := Node3D.new()
+		no.position = p
+		mapa.add_child(no)
+		var corpo := MeshInstance3D.new()
+		corpo.mesh = caixa
+		corpo.material_override = lente
+		corpo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		no.add_child(corpo)
+		var luz := OmniLight3D.new()
+		luz.light_color = Color(1.0, 0.85, 0.6)
+		luz.light_energy = 1.4
+		luz.omni_range = 9.0
+		luz.shadow_enabled = false
+		luz.position = Vector3(0.0, -0.1, 0.0)
+		no.add_child(luz)
+
+
+## Placas com o nome do lugar (texto sempre de frente para a câmera).
+func _monta_placas(mapa: Node3D) -> void:
+	for p in DADOS.PLACAS:
+		var t := Label3D.new()
+		t.text = p[0]
+		t.pixel_size = 0.012
+		t.font_size = 72
+		t.outline_size = 10
+		t.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		t.position = p[1]
+		mapa.add_child(t)
+
+
+## Textura do minimapa: a grade colorida pelas zonas, com as bases pintadas de azul e laranja.
+func _monta_minimapa() -> void:
+	var linhas := DADOS.GRADE.size()
+	var colunas := (DADOS.GRADE[0] as String).length()
+	var img := Image.create(colunas * PX_MINIMAPA, linhas * PX_MINIMAPA, false, Image.FORMAT_RGB8)
+	for r in linhas:
+		for c in colunas:
+			img.fill_rect(Rect2i(c * PX_MINIMAPA, r * PX_MINIMAPA, PX_MINIMAPA, PX_MINIMAPA), _cor_minimapa(c, r))
+	for area in DADOS.AREAS:
+		var nome: String = area[0]
+		if bool(area[5]) or not CORES_BASE.has(nome):
+			continue
+		for r in range(int(area[2]), int(area[4]) + 1):
+			for c in range(int(area[1]), int(area[3]) + 1):
+				if (DADOS.GRADE[r] as String).substr(c, 1) != "#":
+					img.fill_rect(Rect2i(c * PX_MINIMAPA, r * PX_MINIMAPA, PX_MINIMAPA, PX_MINIMAPA), CORES_BASE[nome])
+	_mapa_tex = ImageTexture.create_from_image(img)
+
+
+func _cor_minimapa(c: int, r: int) -> Color:
+	var g: String = (DADOS.GRADE[r] as String).substr(c, 1)
+	var z: String = (DADOS.ZONAS[r] as String).substr(c, 1)
+	if g == "#":
+		return CORES_PAREDE.get(z, Color(0.2, 0.2, 0.22))
+	if g == "p":
+		return Color(0.35, 0.35, 0.37)
+	return CORES_CHAO.get(z, Color(0.5, 0.5, 0.5))
+
+
+## Desenha o mapa dentro do círculo do minimapa (o HUD chama, durante o próprio desenho).
+## Gira com a câmera: a frente do jogador fica para cima; a borda do círculo está a RAIO_MINIMAPA metros.
+func desenha_minimapa(canvas: CanvasItem, c: Vector2, r: float, yaw: float, pos: Vector3) -> void:
+	if _mapa_tex == null:
+		return
+	var escala := r / RAIO_MINIMAPA
+	var frente := Vector2(-sin(yaw), -cos(yaw))
+	var direita := Vector2(cos(yaw), -sin(yaw))
+	var jog := Vector2(pos.x, pos.z)
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var cores := PackedColorArray()
+	var n := 48
+	for i in n:
+		var a := TAU * i / n
+		var s := Vector2(cos(a), sin(a)) * r
+		var m := jog + direita * (s.x / escala) + frente * (-s.y / escala)
+		pts.append(c + s)
+		uvs.append(Vector2((m.x - CHAO_ORIGEM.x) / CHAO_TAMANHO.x, (m.y - CHAO_ORIGEM.y) / CHAO_TAMANHO.y))
+		cores.append(Color.WHITE)
+	canvas.draw_polygon(pts, cores, uvs, _mapa_tex)
+
+
+## Nome da área onde está a posição, ou "" se nenhuma tem nome. Abaixo da superfície (y < -1) usa as áreas do túnel.
+func nome_do_lugar(pos: Vector3) -> String:
+	var c := int(floor((pos.x - CHAO_ORIGEM.x) / TAM))
+	var r := int(floor((pos.z - CHAO_ORIGEM.y) / TAM))
+	var sub := pos.y < -1.0
+	for area in DADOS.AREAS:
+		if bool(area[5]) != sub:
+			continue
+		if c >= int(area[1]) and c <= int(area[3]) and r >= int(area[2]) and r <= int(area[4]):
+			return str(area[0])
+	return ""
 
 
 ## Grama em lâminas espetadas: nascem só onde o mapa de pesos diz grama (peso R acima de 0,6).

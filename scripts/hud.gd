@@ -752,6 +752,10 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 	var c := Vector2(size.x * 0.10, size.y * 0.19)
 	var r := size.y * 0.15
 	draw_circle(c, r, Color(0, 0, 0, 0.45))
+	# mapa do lugar (quando a cena tem um): desenhado dentro do círculo, girando com a câmera
+	var mapa := get_tree().get_first_node_in_group("mapa_grade")
+	if mapa != null:
+		mapa.desenha_minimapa(self, c, r, player.cam_rig.yaw, player.global_position)
 	draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
 	var yaw: float = player.cam_rig.yaw
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
@@ -781,4 +785,8 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 	draw_circle(c, 4.0, Color.WHITE)
 	draw_line(c, c + Vector2(0, -r * 0.7), Color(1, 0.9, 0.3), 2.0)
 	draw_string(font, c + Vector2(-r, r + 16), "MINIMAPA", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 12, Color(1, 1, 1, 0.8))
+	if mapa != null:
+		var lugar: String = mapa.nome_do_lugar(player.global_position)
+		if lugar != "":
+			draw_string(font, c + Vector2(-r, r + 34), "Você está em: " + lugar, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0 + 80.0, 12, Color(1, 0.9, 0.5))
 

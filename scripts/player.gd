@@ -44,6 +44,8 @@ var posture: PostureConfig = load("res://resources/postura_padrao.tres") as Post
 var inhalers := 2
 var knocked := false
 var _knock_t := 0.0
+var renascimentos: Array = []     # pontos de renascer (as bases do mapa); vazio = SPAWN
+var _onde_caiu := Vector3.ZERO    # onde o personagem caiu sem vida (renasce na base mais perto dali)
 ## Proteção: nível 0 (nada) a 4. A redução por região e a durabilidade são referências iniciais e configuráveis.
 const HELMET_HEAD_REDUCTION := [0.0, 0.33, 0.45, 0.57, 0.69]
 const VEST_BODY_REDUCTION := [0.0, 0.15, 0.25, 0.35, 0.45]
@@ -532,6 +534,7 @@ func take_damage(amount: float, region: String) -> float:
 func _knock() -> void:
 	knocked = true
 	_knock_t = KNOCK_TIME
+	_onde_caiu = global_position
 	set_posture(2)
 
 
@@ -543,9 +546,20 @@ func tick_knock(delta: float) -> void:
 	if _knock_t <= 0.0:
 		knocked = false
 		hp = MAX_HP
-		global_position = SPAWN
+		global_position = _ponto_de_renascer()
 		set_posture(0)
 		stats_changed.emit()
+
+
+## Ponto de renascer: a base mais perto de onde o personagem caiu; sem bases do mapa, o ponto de partida.
+func _ponto_de_renascer() -> Vector3:
+	if renascimentos.is_empty():
+		return SPAWN
+	var melhor: Vector3 = renascimentos[0]
+	for p in renascimentos:
+		if (p as Vector3).distance_squared_to(_onde_caiu) < melhor.distance_squared_to(_onde_caiu):
+			melhor = p
+	return melhor
 
 
 func knock_time_left() -> float:

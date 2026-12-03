@@ -1,7 +1,8 @@
 extends SceneTree
-## Teste (headless): o mapa estilo Dust 2 carrega com as partes e a colisão; os spawns, os sites, o túnel e as rampas
-## são pisáveis; as paredes bloqueiam o caminho para fora do mapa; a parede lateral da entrada segura quem cai; a grama
-## existe; a pegada fica marcada; quem cai para fora do mapa volta ao spawn.
+## Teste (headless): o mapa estilo Dust 2 carrega com as partes e a colisão; as bases A e B e o meio são pisáveis; o
+## túnel vertical tem chão, rampas nas duas pontas, salas de emboscada e luminárias; as paredes bloqueiam o caminho
+## para fora do mapa e seguram quem cai de cima; o minimapa e os nomes das áreas funcionam; a grama existe; a pegada
+## fica marcada; quem cai para fora do mapa volta à Base A, e quem cai sem vida renasce na base mais perto.
 ## Rodar: godot --headless --path . -s res://tests/dust2_test.gd
 
 var _failed := 0
@@ -25,8 +26,8 @@ func _run() -> void:
 		await process_frame
 	var mapa_node := mapa.get_node_or_null("Mapa")
 	_check("mapa carregado (nó Mapa)", mapa_node != null)
-	var partes := ["chao", "piso_subterraneo", "teto_subterraneo", "solo_subterraneo", "parede_azulejo", "parede_concreto",
-		"parede_enfeitada", "parede_tijolo", "parede_baixa", "parede_curva", "portal", "enfeites", "pilares"]
+	var partes := ["chao", "piso_subterraneo", "teto_subterraneo", "solo_subterraneo", "parede_tunel", "parede_concreto",
+		"parede_azulejo", "parede_enfeitada", "parede_tijolo", "parede_baixa", "portal", "enfeites", "pilares"]
 	var com_colisao := 0
 	for p in partes:
 		var mi := _acha(mapa, p)
@@ -39,6 +40,9 @@ func _run() -> void:
 	var tijolo := _acha(mapa, "parede_tijolo")
 	_check("parede de tijolo usa o shader de tijolo (modo 7)", tijolo != null and tijolo.material_override is ShaderMaterial
 		and int((tijolo.material_override as ShaderMaterial).get_shader_parameter("modo")) == 7)
+	var tunel := _acha(mapa, "piso_subterraneo")
+	_check("túnel com material preto (modo 8)", tunel != null and tunel.material_override is ShaderMaterial
+		and int((tunel.material_override as ShaderMaterial).get_shader_parameter("modo")) == 8)
 
 	var jog: Player = null
 	for c in mapa.find_children("*", "", true, false):
@@ -49,51 +53,85 @@ func _run() -> void:
 		quit(1)
 		return
 	var S = load("res://scripts/dust2.gd")
+	var D = load("res://scripts/dust2_dados.gd")
 
-	# spawns, sites, meio, túnel e rampas: o jogador fica de pé na altura do chão de cada lugar
-	for ponto in [["spawn T", S.SPAWN_T, 0.0], ["spawn CT", S.SPAWN_CT, 0.0], ["site B", Vector3(46.0, 0.0, 39.0), 0.0],
-			["site A", Vector3(-40.0, 0.0, -34.0), 0.0], ["centro do meio", Vector3(0.0, 0.0, -2.0), 0.0],
-			["túnel subterrâneo", Vector3(9.0, -3.2, 23.0), -3.2], ["rampa do spawn T", Vector3(-33.0, -1.2, 43.0), -1.2],
-			["rampa do túnel ao site B", Vector3(22.0, -1.6, 23.0), -1.6]]:
+	# bases, meio, túnel, salas e rampas: o jogador fica de pé na altura do chão de cada lugar
+	for ponto in [["Base A", Vector3(-39.0, 0.0, 31.0), 0.0], ["Base B", Vector3(39.0, 0.0, -31.0), 0.0],
+			["praça central", Vector3(-15.0, 0.0, -10.0), 0.0], ["em cima do teto do túnel", Vector3(0.0, 0.0, -2.0), 0.0],
+			["centro do túnel", Vector3(0.0, -3.2, 1.0), -3.2], ["túnel, trecho norte", Vector3(0.0, -3.2, -15.0), -3.2],
+			["sala de emboscada", Vector3(-9.0, -3.2, -5.0), -3.2], ["nicho do túnel", Vector3(-9.0, -3.2, -14.0), -3.2],
+			["rampa norte", Vector3(-1.0, -1.6, -22.0), -1.6], ["rampa sul", Vector3(1.0, -1.6, 22.0), -1.6]]:
 		jog.global_position = ponto[1] + Vector3(0.0, 0.5, 0.0)
 		jog.velocity = Vector3.ZERO
 		for i in 120:
 			await physics_frame
-		_check("de pé no %s" % ponto[0], jog.is_on_floor() and absf(jog.global_position.y - ponto[2]) < 0.2,
+		_check("de pé: %s" % ponto[0], jog.is_on_floor() and absf(jog.global_position.y - ponto[2]) < 0.2,
 			"y=%.2f esperado=%.2f" % [jog.global_position.y, ponto[2]])
 
-	# parede lateral da entrada do túnel (linha 45 da grade, 4 m de altura): quem cai de cima para no topo
-	jog.global_position = Vector3(-32.0, 8.0, 41.0)
+	# parede de tijolo da borda oeste (3 m): quem cai de cima para no topo
+	jog.global_position = Vector3(-49.0, 6.0, 1.0)
 	jog.velocity = Vector3.ZERO
 	for i in 120:
 		await physics_frame
-	_check("parede lateral da entrada segura quem cai (topo)", jog.is_on_floor() and absf(jog.global_position.y - 4.0) < 0.2,
-		"y=%.2f esperado=4.00" % jog.global_position.y)
+	_check("parede de tijolo segura quem cai (topo, 3 m)", jog.is_on_floor() and absf(jog.global_position.y - 3.0) < 0.2,
+		"y=%.2f esperado=3.00" % jog.global_position.y)
 
-	# paredes: um raio do spawn T para o sul, para fora do mapa, bate numa parede
+	# paredes: um raio da Base A para o oeste, para fora do mapa, bate numa parede
 	var espaco := jog.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(S.SPAWN_T + Vector3(0, 1.5, 0), S.SPAWN_T + Vector3(0, 1.5, 80))
+	var q := PhysicsRayQueryParameters3D.create(Vector3(-39.0, 1.5, 31.0), Vector3(-70.0, 1.5, 31.0))
 	q.exclude = [jog.get_rid()]
 	var hit := espaco.intersect_ray(q)
-	_check("parede bloqueia o caminho para fora do mapa (sul)", not hit.is_empty(), "colisor=%s" % (str(hit.collider.name) if not hit.is_empty() else "-"))
+	_check("parede bloqueia o caminho para fora do mapa (oeste)", not hit.is_empty(),
+		"colisor=%s" % (str(hit.collider.name) if not hit.is_empty() else "-"))
 
 	# grama: lâminas espetadas em MultiMesh
 	var grama := mapa.find_child("grama", true, false) as MultiMeshInstance3D
 	var n_grama := grama.multimesh.instance_count if grama != null else -1
 	_check("grama com lâminas (MultiMesh)", n_grama >= 5000, "n=%d" % n_grama)
 
-	# pegada: carimbar no meio de um ponto de chão marca o mapa de pegadas (20 px por metro)
-	mapa.marcar_pegada(Vector2(-30.0, 40.0), Vector2(1.0, 0.0))
+	# pegada: carimbar dentro da Base A marca o mapa de pegadas (20 px por metro)
+	mapa.marcar_pegada(Vector2(-38.0, 30.0), Vector2(1.0, 0.0))
 	var rastro: Image = mapa.get("_rastro_img")
-	var marca := rastro.get_pixel(int((-30.0 + 60.0) * 20.0), int((40.0 + 50.0) * 20.0)).r
+	var marca := rastro.get_pixel(int((-38.0 + 60.0) * 20.0), int((30.0 + 50.0) * 20.0)).r
 	_check("pegada marcada no mapa de pisada", marca > 0.9, "valor=%.2f" % marca)
 
-	# quem cai para fora do mapa volta ao spawn T
+	# minimapa: o nó do mapa está no grupo que o HUD consulta, com a textura pronta
+	_check("mapa no grupo do minimapa (mapa_grade)", mapa.is_in_group("mapa_grade"))
+	var tex = mapa.get("_mapa_tex")
+	_check("textura do minimapa pronta (240x200)", tex != null and tex.get_width() == 240 and tex.get_height() == 200)
+
+	# nomes das áreas: superfície e túnel usam listas separadas
+	var nomes := [["Base A", Vector3(-39.0, 0.0, 31.0)], ["Base B", Vector3(39.0, 0.0, -31.0)],
+		["Praça Central", Vector3(-15.0, 0.0, -10.0)], ["Entrada Norte do Túnel", Vector3(0.0, 0.0, -22.0)],
+		["Túnel Central", Vector3(0.0, -3.2, 1.0)], ["", Vector3(-59.0, 0.0, -49.0)]]
+	for n in nomes:
+		var achado: String = mapa.nome_do_lugar(n[1])
+		_check("nome da área em %s" % str(n[1]), achado == n[0], "achou='%s'" % achado)
+
+	# luminárias no teto do túnel e placas com o nome das áreas
+	var luzes := mapa_node.find_children("*", "OmniLight3D", true, false).size() if mapa_node != null else -1
+	_check("luminárias do túnel (5)", luzes == D.LUZES.size() and luzes == 5, "n=%d" % luzes)
+	var placas := mapa_node.find_children("*", "Label3D", true, false).size() if mapa_node != null else -1
+	_check("placas com o nome das áreas (4)", placas == D.PLACAS.size() and placas == 4, "n=%d" % placas)
+
+	# arsenal dentro da Base A
+	var estante := mapa.find_child("Prateleira", false, false) as Node3D
+	_check("arsenal dentro da Base A", estante != null and mapa.nome_do_lugar(estante.global_position) == "Base A",
+		"em='%s'" % (mapa.nome_do_lugar(estante.global_position) if estante != null else "-"))
+
+	# renascimento: a lista de renascer tem as duas bases; quem cai sem vida volta à base mais perto
+	_check("dois pontos de renascer (as duas bases)", jog.renascimentos.size() == 2, "n=%d" % jog.renascimentos.size())
+	jog._onde_caiu = Vector3(35.0, 0.0, -25.0)
+	_check("caiu perto da Base B: renasce na Base B", jog._ponto_de_renascer().distance_to(D.BASES[1]) < 0.1)
+	jog._onde_caiu = Vector3(-30.0, 0.0, 25.0)
+	_check("caiu perto da Base A: renasce na Base A", jog._ponto_de_renascer().distance_to(D.BASES[0]) < 0.1)
+
+	# quem cai para fora do mapa volta à Base A
 	jog.global_position = Vector3(0.0, -20.0, 0.0)
 	jog.velocity = Vector3.ZERO
 	for i in 180:
 		await physics_frame
-	_check("quem cai fora do mapa volta ao spawn T", jog.is_on_floor() and jog.global_position.distance_to(S.SPAWN_T) < 2.0,
+	_check("quem cai fora do mapa volta à Base A", jog.is_on_floor() and jog.global_position.distance_to(D.BASES[0]) < 2.0,
 		"pos=%s" % str(jog.global_position))
 
 	print("---")

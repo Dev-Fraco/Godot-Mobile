@@ -3,14 +3,16 @@
 Rodar (Blender 4.x, sem janela):
   blender -b -P construir_glb.py -- <saida.glb>
 
-Convenção: x = oeste->leste; no Blender, X = x, Y = -z (o exportador glTF troca Y e Z, então o norte fica em -Z no
-Godot), Z = altura. Altura 0 = chão da superfície. O túnel fica abaixo: chão em -3,2 m, teto (terra) em -0,2 a 0.
-Toda parede vai até -3,4 m: não há vão por baixo de paredes ao lado de rampas e do túnel (era o que fazia cair).
+Convenção: x = oeste->leste; no Blender, X = x, Y = -z (o exportador glTF troca Y e Z), Z = altura.
+Altura 0 = chão da superfície. O túnel fica abaixo: chão em -3,2 m, teto de duas chapas (concreto em cima,
+preto embaixo). A rocha em volta do túnel (zona Q) é preta por baixo e tem chão de concreto em cima, então
+quem anda na praça pisa numa superfície única e a parte preta só aparece dentro do túnel.
 
 Objetos exportados (o nome vira o nó no Godot e define o material):
-  chao (grama, terra, concreto, rachado e rampas), piso_subterraneo, teto_subterraneo, solo_subterraneo,
-  parede_concreto (alta), parede_azulejo, parede_enfeitada, parede_tijolo, parede_baixa, enfeites (pilastras e
-  cornijas), portal (verga das passagens), pilares (cilíndricos), parede_curva (barreira em arco na praça).
+  chao (concreto, grama, terra, piso rachado, rampas e chapa de cima do teto), piso_subterraneo (chão do túnel),
+  teto_subterraneo (fundo preto do teto), solo_subterraneo (rocha preta sob o chão da praça),
+  parede_tunel (boca do túnel, preta), parede_concreto, parede_azulejo, parede_enfeitada, parede_tijolo,
+  parede_baixa, enfeites (pilastras e cornijas), portal (verga das bocas), pilares (cilíndricos).
 """
 import math
 import os
@@ -23,13 +25,16 @@ from mathutils import Matrix, Vector
 TAM = 2.0            # metros por célula
 CHAO_ESP = 0.2       # espessura do piso da superfície (topo em y = 0)
 PROF_TUNEL = -3.2    # chão do túnel
-PROF_BASE = -3.4     # base de todas as paredes e das rampas (sem vão por baixo)
-ALTURA = {"K": 4.0, "T": 3.5, "E": 3.5, "B": 3.0, "L": 1.2}
+PROF_BASE = -3.4     # base de paredes, rocha e rampas (sem vão por baixo)
+TETO_CHAPA = -0.12   # chapa de concreto do teto (topo em 0)
+TETO_FUNDO = -0.2    # fundo preto do teto
+ALTURA = {"K": 4.0, "T": 3.5, "E": 3.5, "B": 3.0, "L": 1.2, "P": 3.0}
 NOME_PAREDE = {"K": "parede_concreto", "T": "parede_azulejo", "E": "parede_enfeitada",
-               "B": "parede_tijolo", "L": "parede_baixa"}
+               "B": "parede_tijolo", "L": "parede_baixa", "P": "parede_tunel"}
 PILAR_RAIO = 0.9
 PILAR_ALT = 3.5
-BISEL = 0.0          # sem chanfro: o mapa usa paredes retas e pilares cilíndricos
+PORTAL = (2.6, 3.5)  # verga das bocas do túnel
+PISO_DE_CHAO = set("GDCRQ")   # zonas com chão de superfície comum
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 PASTA = os.path.dirname(os.path.abspath(__file__))
@@ -43,25 +48,12 @@ H = len(GRADE)
 W = len(GRADE[0])
 
 
-def centro(c, r):
-    """Centro da célula em metros (x, z)."""
-    return -60.0 + TAM * c + TAM / 2.0, -50.0 + TAM * r + TAM / 2.0
-
-
 def grade(c, r):
     return GRADE[r][c] if 0 <= c < W and 0 <= r < H else "#"
 
 
 def zona(c, r):
     return ZONAS[r][c] if 0 <= c < W and 0 <= r < H else "#"
-
-
-def superficie(c, r):
-    """Célula por onde se anda na superfície (chão comum, site, spawn ou rampa)."""
-    return grade(c, r) != "#" and zona(c, r) not in ("U", "S")
-
-
-VIZ = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
 def caixa(bm, x0, x1, y0, y1, z0, z1):
@@ -72,36 +64,6 @@ def caixa(bm, x0, x1, y0, y1, z0, z1):
     mover = Matrix.Translation(Vector(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)))
     bmesh.ops.transform(bm, matrix=mover @ escala, verts=verts)
     return list(verts)
-
-
-def rampa(bm, x0, x1, y0, y1, subindo):
-    """Rampa: bloco cuja face de cima é uma reta de y inicial a y final ao longo de x. Só mexe nos vértices novos."""
-    antes = set(bm.verts)
-    caixa(bm, x0, x1, y0, y1, PROF_BASE, 0.0)
-    ini, fim = (PROF_TUNEL, 0.0) if subindo else (0.0, PROF_TUNEL)
-    for v in bm.verts:
-        if v not in antes and abs(v.co.z) < 1e-6:
-            t = (v.co.x - x0) / (x1 - x0)
-            v.co.z = ini + (fim - ini) * t
-
-
-def arco(bm, cx, cy, raio, a0, a1, altura, espessura, n=28):
-    """Parede em arco (coordenadas do Blender) de a0 a a1 graus, com espessura e altura."""
-    ro, ri = raio + espessura / 2, raio - espessura / 2
-    bo, bi, to, ti = [], [], [], []
-    for i in range(n + 1):
-        a = math.radians(a0 + (a1 - a0) * i / n)
-        ux, uy = math.cos(a), math.sin(a)
-        bo.append(bm.verts.new((cx + ro * ux, cy + ro * uy, 0.0)))
-        bi.append(bm.verts.new((cx + ri * ux, cy + ri * uy, 0.0)))
-        to.append(bm.verts.new((cx + ro * ux, cy + ro * uy, altura)))
-        ti.append(bm.verts.new((cx + ri * ux, cy + ri * uy, altura)))
-    for i in range(n):
-        bm.faces.new((bo[i], bo[i + 1], to[i + 1], to[i]))
-        bm.faces.new((bi[i], ti[i], ti[i + 1], bi[i + 1]))
-        bm.faces.new((to[i], to[i + 1], ti[i + 1], ti[i]))
-    bm.faces.new((bo[0], to[0], ti[0], bi[0]))
-    bm.faces.new((bo[n], bi[n], ti[n], to[n]))
 
 
 def cilindro(bm, x, z, raio, altura, segs=16):
@@ -136,132 +98,95 @@ def bm_de(nome):
     return bms[nome]
 
 
-def faixa_x(c0, c1, r):
-    """Limites em x (metros) de uma faixa de células na linha r, e o z do centro da linha."""
-    xa = -60.0 + TAM * c0
-    xb = -60.0 + TAM * (c1 + 1)
-    _, z = centro(c0, r)
-    return xa, xb, z
+def caixa_cel(nome, c0, r0, c1, r1, h0, h1, folga=0.0):
+    """Caixa que cobre as células de (c0, r0) a (c1, r1), de altura h0 a h1 (folga em metros para as bordas)."""
+    x0 = -60.0 + TAM * c0 - folga
+    x1 = -60.0 + TAM * (c1 + 1) + folga
+    z0 = -50.0 + TAM * r0 - folga
+    z1 = -50.0 + TAM * (r1 + 1) + folga
+    caixa(bm_de(nome), x0, x1, -z1, -z0, h0, h1)
 
 
-# --- chão da superfície (G, D, C, R) e rampas (V): uma malha só, o shader mistura as texturas
-NOME_CHAO = {"G", "D", "C", "R"}
-for r in range(H):
-    c = 0
-    while c < W:
-        z_ = zona(c, r)
-        if z_ not in NOME_CHAO or grade(c, r) == "#":
-            c += 1
-            continue
-        c1 = c
-        while c1 + 1 < W and zona(c1 + 1, r) == z_ and grade(c1 + 1, r) != "#":
-            c1 += 1
-        xa, xb, z = faixa_x(c, c1, r)
-        caixa(bm_de("chao"), xa, xb, -(z + TAM / 2), -(z - TAM / 2), -CHAO_ESP, 0.0)
-        c = c1 + 1
-
-# --- piso do túnel (U) e teto de terra por cima dele
-for r in range(H):
-    c = 0
-    while c < W:
-        if zona(c, r) != "U" or grade(c, r) == "#":
-            c += 1
-            continue
-        c1 = c
-        while c1 + 1 < W and zona(c1 + 1, r) == "U" and grade(c1 + 1, r) != "#":
-            c1 += 1
-        xa, xb, z = faixa_x(c, c1, r)
-        caixa(bm_de("piso_subterraneo"), xa, xb, -(z + TAM / 2), -(z - TAM / 2), PROF_BASE, PROF_TUNEL)
-        caixa(bm_de("teto_subterraneo"), xa, xb, -(z + TAM / 2), -(z - TAM / 2), -0.2, 0.0)
-        c = c1 + 1
-
-# --- rampas (V) e a verga (portal) por cima da passagem
-for r in range(H):
-    c = 0
-    while c < W:
-        if zona(c, r) != "V":
-            c += 1
-            continue
-        c1 = c
-        while c1 + 1 < W and zona(c1 + 1, r) == "V":
-            c1 += 1
-        xa, xb, z = faixa_x(c, c1, r)
-        subindo = zona(c - 1, r) == "U"
-        rampa(bm_de("chao"), xa, xb, -(z + TAM / 2), -(z - TAM / 2), subindo)
-        caixa(bm_de("portal"), xa, xb, -(z + TAM / 2), -(z - TAM / 2), 2.6, 3.5)
-        c = c1 + 1
-
-# --- paredes: células '#' que encostam em algo. Vão até PROF_BASE (ou o teto do túnel, se for terra subterrânea).
-def altura_parede(c, r):
-    tipo = zona(c, r)
-    if tipo == "S":
-        return None
-    return ALTURA.get(tipo, ALTURA["K"])
+def altura_rampa(z, norte):
+    """Altura do topo da rampa no ponto z (metros). Norte: desce de z=-26 (superfície) a z=-18 (túnel)."""
+    if norte:
+        return PROF_TUNEL * (z + 26.0) / 8.0
+    return PROF_TUNEL * (26.0 - z) / 8.0
 
 
-def paredes_chave(c, r):
-    """(nome do objeto, base, topo) da parede da célula (c, r), ou None se não é para construir."""
-    if grade(c, r) != "#":
-        return None
-    if not any(grade(c + dc, r + dr) != "#" for dc, dr in VIZ):
-        return None
-    tipo = zona(c, r)
-    if tipo == "S":
-        if any(superficie(c + dc, r + dr) for dc, dr in VIZ):
-            return ("solo_subterraneo", PROF_BASE, ALTURA["K"])
-        return ("solo_subterraneo", PROF_TUNEL, 0.0)
-    return (NOME_PAREDE.get(tipo, NOME_PAREDE["K"]), PROF_BASE, altura_parede(c, r))
+def rampa(c0, r0, c1, r1, norte):
+    """Rampa de entrada: bloco com o topo inclinado ao longo do eixo z."""
+    antes = set(bm_de("chao").verts)
+    caixa_cel("chao", c0, r0, c1, r1, PROF_BASE, 0.0)
+    for v in bm_de("chao").verts:
+        if v not in antes and abs(v.co.z) < 1e-6:
+            z = -v.co.y
+            v.co.z = altura_rampa(z, norte)
 
 
-for r in range(H):
-    c = 0
-    while c < W:
-        chave = paredes_chave(c, r)
-        if chave is None:
-            c += 1
-            continue
-        c1 = c
-        while c1 + 1 < W and paredes_chave(c1 + 1, r) == chave:
-            c1 += 1
-        nome, base, topo = chave
-        xa, xb, z = faixa_x(c, c1, r)
-        caixa(bm_de(nome), xa, xb, -(z + TAM / 2), -(z - TAM / 2), base, topo)
-        if zona(c, r) == "E":
-            # pilastras de relevo (a cada 4 m) para o lado do chão, e cornija e faixa no meio da parede
-            caixa(bm_de("enfeites"), xa - 0.1, xb + 0.1, -(z + 1.15), -(z - 1.15), 3.25, 3.5)
-            caixa(bm_de("enfeites"), xa - 0.1, xb + 0.1, -(z + 1.15), -(z - 1.15), 1.55, 1.75)
-        c = c1 + 1
-
-# pilastras isoladas das paredes enfeitadas: uma a cada 4 m, saindo para o lado com chão
+# --- chão da superfície, rocha do túnel e o túnel (uma caixa por célula; o Blender une os vértices)
 for r in range(H):
     for c in range(W):
-        if grade(c, r) != "#" or zona(c, r) != "E" or c % 2:
+        g_ = grade(c, r)
+        z_ = zona(c, r)
+        if g_ == "#" or z_ == "V":
             continue
-        lados = [(dc, dr) for dc, dr in VIZ if grade(c + dc, r + dr) != "#"]
-        if not lados:
+        if z_ == "U":
+            caixa_cel("chao", c, r, c, r, TETO_CHAPA, 0.0)                    # chapa de cima do teto (concreto)
+            caixa_cel("teto_subterraneo", c, r, c, r, TETO_FUNDO, TETO_CHAPA)  # fundo do teto (preto)
+            caixa_cel("piso_subterraneo", c, r, c, r, PROF_BASE, PROF_TUNEL)   # chão do túnel (preto)
+        elif z_ in PISO_DE_CHAO:
+            caixa_cel("chao", c, r, c, r, -CHAO_ESP, 0.0)
+            if z_ == "Q":
+                caixa_cel("solo_subterraneo", c, r, c, r, PROF_BASE, -CHAO_ESP)  # rocha preta sob a praça
+
+# --- rampas: a do norte e a do sul descem da praça até o túnel
+for r0, r1, norte in [(12, 15, True), (34, 37, False)]:
+    rampa(29, r0, 30, r1, norte)
+
+# --- paredes: uma caixa por célula; a altura e o material vêm da zona
+for r in range(H):
+    for c in range(W):
+        if grade(c, r) != "#":
             continue
-        dc, dr = lados[0]
-        xc, zc = centro(c, r)
-        espessura, meia = 0.3, 0.3
-        if dc == 1:
-            x0, x1, z0, z1 = xc + 1.0, xc + 1.0 + espessura, zc - meia, zc + meia
-        elif dc == -1:
-            x0, x1, z0, z1 = xc - 1.0 - espessura, xc - 1.0, zc - meia, zc + meia
-        elif dr == 1:
-            x0, x1, z0, z1 = xc - meia, xc + meia, zc + 1.0, zc + 1.0 + espessura
-        else:
-            x0, x1, z0, z1 = xc - meia, xc + meia, zc - 1.0 - espessura, zc - 1.0
-        caixa(bm_de("enfeites"), x0, x1, -z1, -z0, 0.0, ALTURA["E"])
+        z_ = zona(c, r)
+        if z_ not in ALTURA:
+            continue
+        nome = NOME_PAREDE[z_]
+        caixa_cel(nome, c, r, c, r, PROF_BASE, ALTURA[z_])
+        if z_ == "E":
+            # cornija no topo e faixa no meio, um pouco para fora da parede
+            caixa_cel("enfeites", c, r, c, r, 3.25, 3.5, folga=0.1)
+            caixa_cel("enfeites", c, r, c, r, 1.55, 1.75, folga=0.1)
+        # pilastras de relevo (a cada 4 m) para o lado do chão
+        if z_ == "E" and c % 2 == 0:
+            lados = [(dc, dr) for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)) if grade(c + dc, r + dr) != "#"]
+            if lados:
+                dc, dr = lados[0]
+                xc = -60.0 + TAM * c + TAM / 2.0
+                zc = -50.0 + TAM * r + TAM / 2.0
+                meia, prof = 0.3, 0.3
+                if dc == 1:
+                    x0, x1, z0, z1 = xc + 1.0, xc + 1.0 + prof, zc - meia, zc + meia
+                elif dc == -1:
+                    x0, x1, z0, z1 = xc - 1.0 - prof, xc - 1.0, zc - meia, zc + meia
+                elif dr == 1:
+                    x0, x1, z0, z1 = xc - meia, xc + meia, zc + 1.0, zc + 1.0 + prof
+                else:
+                    x0, x1, z0, z1 = xc - meia, xc + meia, zc - 1.0 - prof, zc - 1.0
+                caixa(bm_de("enfeites"), x0, x1, -z1, -z0, 0.0, ALTURA["E"])
+
+# --- verga das bocas do túnel (portal), por cima da passagem entre as paredes pretas
+for r0, r1 in [(14, 15), (34, 35)]:
+    caixa_cel("portal", 28, r0, 31, r1, PORTAL[0], PORTAL[1])
 
 # --- pilares cilíndricos
 for r in range(H):
     for c in range(W):
         if grade(c, r) == "p":
-            x, z = centro(c, r)
+            x = -60.0 + TAM * c + TAM / 2.0
+            z = -50.0 + TAM * r + TAM / 2.0
             cilindro(bm_de("pilares"), x, z, PILAR_RAIO, PILAR_ALT)
-
-# --- barreira em arco na praça central (muro curvo, em cima da praça)
-arco(bm_de("parede_curva"), -10.0, 2.0, 3.5, 0.0, 180.0, 1.2, 0.5)
 
 # --- objetos e exportação
 for nome, bm in bms.items():

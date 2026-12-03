@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // Superfícies do mapa estilo Dust 2, todas procedurais (sem texturas baixadas).
-// modo: 0 grama, 1 terra, 2 concreto, 3 piso rachado, 4 azulejo, 5 madeira, 6 terra subterrânea, 7 tijolo.
+// modo: 0 grama, 1 terra, 2 concreto, 3 piso rachado, 4 azulejo, 5 madeira, 6 terra subterrânea, 7 tijolo, 8 preto.
 // O relevo vem de uma altura calculada aqui, por diferenças finitas: a normal muda sem mapa de normais.
 
-uniform int modo : hint_range(0, 7) = 2;
+uniform int modo : hint_range(0, 8) = 2;
 uniform vec3 cor_a : source_color = vec3(0.5, 0.5, 0.5);
 uniform vec3 cor_b : source_color = vec3(0.6, 0.6, 0.6);
 uniform float escala : hint_range(0.05, 6.0) = 2.0;   // metros por ciclo da textura
@@ -133,6 +133,12 @@ float altura(vec2 p) {
 		vec3 t = tijolo(p);
 		return 0.5 * (1.0 - t.z) + 0.06 * t.y + 0.03 * vnoise(p * 8.0) - 0.4 * t.z;
 	}
+	if (modo == 8) {
+		// preto: rachaduras finas e grão de concreto escuro
+		vec3 v = voronoi(p * 0.6);
+		float fenda = 1.0 - smoothstep(0.0, 0.04, v.y - v.x);
+		return 0.5 * fbm(p * 2.5, 4) - 0.6 * fenda + 0.1 * vnoise(p * 14.0);
+	}
 	// concreto (2) e terra subterrânea (6): poros e irregularidades
 	if (modo == 6) {
 		return 0.7 * fbm(p * 2.0, 4) + 0.3 * vnoise(p * 15.0);
@@ -175,6 +181,14 @@ vec3 cor(vec2 p, float h) {
 		vec3 t = tijolo(p);
 		vec3 peca = mix(cor_a, cor_b, t.y) * (0.9 + 0.12 * vnoise(p * 10.0));
 		return mix(peca, vec3(0.6, 0.58, 0.54), t.z);
+	}
+	if (modo == 8) {
+		// preto com textura: manchas, rachaduras que clareiam e grão
+		vec3 v = voronoi(p * 0.6);
+		float fenda = 1.0 - smoothstep(0.0, 0.04, v.y - v.x);
+		vec3 base = mix(cor_a, cor_b, fbm(p * 2.0, 4));
+		float grao = step(0.96, hash(floor(p * 60.0))) * 0.04;
+		return mix(base, base * 0.35, fenda) + vec3(grao);
 	}
 	// concreto (2) e terra subterrânea (6): manchas e poros escuros
 	vec3 base = mix(cor_a, cor_b, fbm(p * 1.5, 5));

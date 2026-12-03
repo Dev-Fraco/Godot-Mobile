@@ -1,6 +1,6 @@
 """Gera o mapa de pesos (splat) do chão: para cada ponto do mapa, quanto de cada textura de superfície.
 
-Canais: R = grama, G = terra, B = concreto (também a rampa), A = piso rachado.
+Canais: R = grama, G = terra, B = concreto (também a rampa, a rocha do túnel e o teto), A = piso rachado.
 A partir de zonas.txt (uma célula = 2 m), com borda suavizada por desfoque gaussiano, para o degradê.
 Saída: assets/mapas/dust2/zonas_chao.png (2 px por metro; origem em x = -60, z = -50).
 Rodar: python3 gera_splat.py
@@ -15,7 +15,8 @@ SAIDA = os.path.join(PASTA, "..", "..", "assets", "mapas", "dust2", "zonas_chao.
 PX_POR_M = 2
 TAM = 2.0
 SIGMA_M = 1.3        # largura do degradê, em metros (desvio padrão do desfoque)
-CANAL = {"G": 0, "D": 1, "C": 2, "V": 2, "R": 3}
+# U (teto do túnel) e Q (rocha sob a praça) têm o concreto por cima
+CANAL = {"G": 0, "D": 1, "C": 2, "V": 2, "Q": 2, "U": 2, "R": 3}
 
 with open(os.path.join(PASTA, "zonas.txt")) as f:
     zonas = [l.rstrip("\n") for l in f if l.strip()]

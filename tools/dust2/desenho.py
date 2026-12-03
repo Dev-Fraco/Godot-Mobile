@@ -1,144 +1,246 @@
-"""Desenha o mapa (uma célula = 2 m) no estilo do Dust 2, com layout próprio, e as zonas de material.
+"""Desenha o mapa estilo Dust 2 (layout próprio) em grade de células de 2 m e gera os dados que o jogo lê.
 
-Arquivos gerados:
-  grade.txt  geometria e objetos:  #  parede   .  chão   a  site A   b  site B   S  spawn T   F  spawn CT   p  pilar
-  zonas.txt  material de cada célula:
-             chão:   G grama   D terra   C concreto   R piso rachado   U subterrâneo (chão do túnel)   V rampa
-             parede: K concreto alto (4 m)   T azulejo (3,5 m)   E concreto com enfeites (3,5 m)
-                     B tijolo (3 m)   L muro baixo (1,2 m)   S terra (parede do túnel)
+Saídas (rodar: python3 desenho.py):
+  grade.txt       geometria: '#' parede, '.' chão, 'p' pilar (em cima do chão)
+  zonas.txt       material de cada célula:
+                    chão:   G grama  D terra  C concreto  R piso rachado (bases)
+                            V rampa do túnel  U túnel (vazio: o teto e o chão do túnel são peças à parte)
+                            Q chão sobre a rocha do túnel (a rocha vai até o subsolo, em preto)
+                    parede: K concreto alto (4 m)  T azulejo (3,5 m, bases)  E concreto enfeitado (3,5 m)
+                            B tijolo (3 m)  L muro baixo (1,2 m)  P preto (3 m, boca do túnel)
+  scripts/dust2_dados.gd  nomes das áreas, bases, luminárias e placas (o jogo lê este arquivo)
 
 Eixos: coluna = x (oeste -> leste), linha = z (norte -> sul). Célula (c, r): x = -60 + 2c + 1, z = -50 + 2r + 1.
-Rodar: python3 desenho.py  -> grava grade.txt e zonas.txt e imprime os dois desenhos.
+Layout girado 180 graus: Base A (sudoeste) e Base B (nordeste) são iguais, e o túnel passa na vertical pelo centro,
+sob a Praça Central. Rodar o script também confere a simetria e mostra métricas (caminhos, becos, cruzamentos).
 """
+import os
+from collections import deque
+
 W, H = 60, 50
-g = [["#"] * W for _ in range(H)]
-Z = [[None] * W for _ in range(H)]
-
-# regiões subterrâneas e rampas (retângulos inclusivos: c0, r0, c1, r1)
-SUBTERRANEO = [(16, 42, 30, 47), (28, 33, 34, 41), (30, 32, 38, 40)]
-RAMPAS = [(12, 46, 15, 46), (39, 36, 42, 37)]     # entrada do túnel: passagem estreita (uma linha de células)
+g = [["#"] * W for _ in range(H)]    # '#' parede, '.' chão, 'p' pilar
+Z = [[None] * W for _ in range(H)]   # zona de material (ver o cabeçalho)
+AQUI = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.normpath(os.path.join(AQUI, "..", "..", "scripts"))
 
 
-def pinta(c0, r0, c1, r1, ch="."):
+def pinta(c0, r0, c1, r1, ch=".", zona=None):
     for r in range(r0, r1 + 1):
         for c in range(c0, c1 + 1):
             g[r][c] = ch
+            if zona is not None:
+                Z[r][c] = zona
 
 
-def pontos(lista, ch):
-    for c, r in lista:
-        g[r][c] = ch
+# --- superfície: pisos e zonas (ordem importa: o que vem depois pinta por cima)
+PISOS = [
+    (6, 3, 12, 13, "G"),          # Canto Noroeste (grama)
+    (47, 36, 53, 46, "G"),        # Canto Sudeste (grama)
+    (6, 14, 12, 35, "D"),         # Corredor Oeste (terra)
+    (47, 14, 53, 35, "D"),        # Corredor Leste (terra)
+    (13, 3, 44, 8, "C"),          # Corredor Norte
+    (15, 41, 46, 46, "C"),        # Corredor Sul
+    (13, 9, 46, 13, "C"),         # Praça Norte
+    (13, 36, 46, 40, "C"),        # Praça Sul
+    (20, 14, 39, 35, "C"),        # Praça Central (em cima do túnel)
+    (13, 23, 19, 26, "C"),        # Passagem Oeste
+    (40, 23, 46, 26, "C"),        # Passagem Leste
+    (6, 36, 14, 44, "R"),         # Base A (piso rachado)
+    (45, 5, 53, 13, "R"),         # Base B (piso rachado)
+]
+for c0, r0, c1, r1, z in PISOS:
+    pinta(c0, r0, c1, r1, ".", z)
 
+# --- rampas de entrada do túnel: uma ao norte, outra ao sul (descem 3,2 m em 8 m)
+pinta(29, 12, 30, 15, ".", "V")
+pinta(29, 34, 30, 37, ".", "V")
 
-def dentro(c, r, rects):
-    return any(c0 <= c <= c1 and r0 <= r <= r1 for c0, r0, c1, r1 in rects)
+# --- túnel vertical: núcleo, salas de emboscada e nichos (tudo abaixo da praça)
+pinta(28, 16, 31, 33, ".", "U")
+for c0, r0, c1, r1 in [(24, 21, 27, 23), (32, 26, 35, 28),       # salas de emboscada
+                       (25, 17, 27, 18), (25, 29, 27, 30),       # nichos do lado oeste
+                       (32, 31, 34, 32), (32, 19, 34, 20)]:      # nichos do lado leste
+    pinta(c0, r0, c1, r1, ".", "U")
 
+# --- bocas do túnel: paredes pretas dos dois lados da passagem
+for c, r in [(28, 14), (28, 15), (31, 14), (31, 15), (28, 34), (28, 35), (31, 34), (31, 35)]:
+    g[r][c] = "#"
+    Z[r][c] = "P"
 
-# --- CT: sala dos Contra-Terroristas (nordeste) e o corredor que leva ao site A (norte)
-pinta(38, 2, 56, 9)                 # sala CT
-pinta(42, 2, 46, 3, "F")            # spawn CT
-pinta(17, 2, 37, 3)                 # corredor norte: site A <-> sala CT
-pinta(44, 10, 48, 19)               # corredor sul da sala CT -> meio
-
-# --- Site A (noroeste) e as ligações dele
-pinta(5, 2, 16, 13, "a")            # site A
-pinta(16, 8, 18, 9)                 # ligação com o corredor curto
-pinta(18, 4, 23, 16)                # corredor curto do A
-pinta(8, 14, 12, 15)                # saída sul do site A (vai para a Long A)
-
-# --- Long A: corredor longo do T até o A (oeste)
-pinta(6, 14, 13, 40)
-pinta(14, 20, 14, 27)               # ligação da Long A com o meio
-
-# --- Meio: praça central, ligando A, CT e B
-pinta(15, 20, 40, 27)
-pinta(18, 17, 23, 19)               # ligação do corredor curto com o meio
-pinta(41, 20, 50, 27)               # extensão leste do meio
-pinta(44, 28, 48, 32)               # meio -> norte do site B
-
-# --- Spawn T (sudoeste), entrada secreta do túnel e túneis subterrâneos do B (sul)
-pinta(6, 41, 14, 47)
-for c in range(12, 15):             # a entrada do túnel fica numa passagem entre paredes (linhas 45 e 47 fechadas)
-    g[45][c] = "#"
-    g[47][c] = "#"
-pontos([(8, 43), (10, 43), (12, 43), (8, 44), (10, 44), (12, 44)], "S")
-pinta(16, 42, 30, 47)               # corredor sul subterrâneo
-g[45][15] = "#"
-g[47][15] = "#"
-pinta(28, 33, 34, 41)               # subida dos túneis (subterrânea)
-pinta(30, 32, 38, 40)               # sala dos túneis (subterrânea)
-pinta(12, 46, 15, 46)               # passagem do spawn T até o túnel (rampa)
-pinta(39, 36, 42, 37)               # rampa do túnel até o site B
-
-# --- Site B (sudeste)
-pinta(43, 33, 56, 45, "b")
-
-# --- Pilares (cilíndricos na geometria): só pilares, sem caixas
-for c, r in [(30, 22), (30, 25), (44, 23), (50, 8)]:
+# --- pilares (cilíndricos na geometria) e muros baixos (cobertura)
+for c, r in [(22, 17), (37, 32), (17, 11), (42, 38)]:
     g[r][c] = "p"
-
-
-def chao(c, r):
-    return 0 <= c < W and 0 <= r < H and g[r][c] != "#"
-
-
-VIZ = ((1, 0), (-1, 0), (0, 1), (0, -1))
-
-
-def vizinho(c, r, pred):
-    return any(0 <= c + dc < W and 0 <= r + dr < H and pred(c + dc, r + dr) for dc, dr in VIZ)
-
-
-# --- zonas de material do chão
-for r in range(H):
-    for c in range(W):
-        if g[r][c] != "#":
-            if dentro(c, r, SUBTERRANEO):
-                Z[r][c] = "U"
-            elif dentro(c, r, RAMPAS):
-                Z[r][c] = "V"
-            elif g[r][c] in "ab":
-                Z[r][c] = "R"
-            elif 6 <= c <= 14 and 41 <= r <= 47:
-                Z[r][c] = "G"                       # grama no spawn T
-            elif (6 <= c <= 13 and 14 <= r <= 40) or (18 <= c <= 23 and 4 <= r <= 16):
-                Z[r][c] = "D"                       # terra na Long A e no corredor curto
-            else:
-                Z[r][c] = "C"                       # concreto no resto
-
-# --- zonas das paredes (prioridade: terra do túnel, azulejo, enfeites, muro baixo, tijolo, concreto alto)
-def piso_ct(x, y):
-    return 38 <= x <= 56 and 2 <= y <= 9 and g[y][x] != "#"
-
-
-def piso_plaza_norte(x, y):
-    # muro baixo: a parede logo abaixo da praça central
-    return 15 <= x <= 40 and 20 <= y <= 27 and g[y][x] != "#"
-
-
-for r in range(H):
-    for c in range(W):
-        if g[r][c] != "#":
-            continue
-        if vizinho(c, r, lambda x, y: dentro(x, y, SUBTERRANEO)):
-            Z[r][c] = "S"
-        elif vizinho(c, r, piso_ct):
-            Z[r][c] = "T"
-        elif vizinho(c, r, lambda x, y: g[y][x] in "ab"):
-            Z[r][c] = "E"
-        elif r >= 1 and piso_plaza_norte(c, r - 1):
+for c0, r0, c1, r1 in [(24, 6, 25, 7), (34, 42, 35, 43),    # muros no meio dos corredores Norte e Sul
+                       (20, 19, 23, 19), (36, 30, 39, 30)]:  # muros na praça
+    for r in range(r0, r1 + 1):
+        for c in range(c0, c1 + 1):
+            g[r][c] = "#"
             Z[r][c] = "L"
-        elif vizinho(c, r, lambda x, y: Z[y][x] == "D"):
-            Z[r][c] = "B"
-        else:
-            Z[r][c] = "K"
 
-with open("grade.txt", "w") as f:
+
+# --- zonas das paredes que sobraram: pelo chão vizinho (base -> azulejo, grama -> enfeitada, terra -> tijolo)
+def zona_vizinha(c, r):
+    zonas = set()
+    for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        x, y = c + dc, r + dr
+        if 0 <= x < W and 0 <= y < H and g[y][x] != "#":
+            zonas.add(Z[y][x])
+    return zonas
+
+
+for r in range(H):
+    for c in range(W):
+        if g[r][c] == "#" and Z[r][c] is None:
+            z = zona_vizinha(c, r)
+            if "R" in z:
+                Z[r][c] = "T"
+            elif "G" in z:
+                Z[r][c] = "E"
+            elif "D" in z:
+                Z[r][c] = "B"
+            else:
+                Z[r][c] = "K"
+
+# --- rocha em volta do túnel: chão de superfície com a parte de baixo preta
+for r in range(H):
+    for c in range(W):
+        if g[r][c] == "#" or Z[r][c] in ("U", "V"):
+            continue
+        vizinho_do_tunel = any(
+            0 <= c + dc < W and 0 <= r + dr < H and Z[r + dr][c + dc] == "U"
+            for dc in (-1, 0, 1) for dr in (-1, 0, 1))
+        if vizinho_do_tunel:
+            Z[r][c] = "Q"
+
+# --- áreas com nome (o primeiro retângulo que contém a célula vence)
+AREAS_SUP = [
+    ("Base A", 6, 36, 14, 44),
+    ("Base B", 45, 5, 53, 13),
+    ("Entrada Norte do Túnel", 29, 12, 30, 15),
+    ("Entrada Sul do Túnel", 29, 34, 30, 37),
+    ("Canto Noroeste", 6, 3, 12, 13),
+    ("Canto Sudeste", 47, 36, 53, 46),
+    ("Corredor Oeste", 6, 14, 12, 35),
+    ("Corredor Leste", 47, 14, 53, 35),
+    ("Corredor Norte", 13, 3, 44, 8),
+    ("Corredor Sul", 15, 41, 46, 46),
+    ("Praça Norte", 13, 9, 46, 13),
+    ("Praça Sul", 13, 36, 46, 40),
+    ("Passagem Oeste", 13, 23, 19, 26),
+    ("Passagem Leste", 40, 23, 46, 26),
+    ("Praça Central", 20, 14, 39, 35),
+]
+AREAS_SUB = [
+    ("Nicho", 25, 17, 27, 18), ("Nicho", 25, 29, 27, 30),
+    ("Nicho", 32, 31, 34, 32), ("Nicho", 32, 19, 34, 20),
+    ("Sala de Emboscada", 24, 21, 27, 23), ("Sala de Emboscada", 32, 26, 35, 28),
+    ("Túnel Central", 28, 16, 31, 33),
+]
+BASE_A = (-39.0, 0.0, 31.0)     # centro da Base A (c 10, r 40)
+BASE_B = (39.0, 0.0, -31.0)     # centro da Base B (c 49, r 9)
+LUZ_ROWS = [17, 21, 25, 29, 33]  # luminárias no teto do túnel, no eixo x = 0
+LUZES = [(0.0, -0.3, -50.0 + 2 * r + 1) for r in LUZ_ROWS]
+PLACAS = [("BASE A", (-39.0, 3.2, 31.0)), ("BASE B", (39.0, 3.2, -31.0)),
+          ("TÚNEL", (0.0, 4.0, -20.0)), ("TÚNEL", (0.0, 4.0, 20.0))]
+
+
+def centro(c, r):
+    return -60.0 + 2 * c + 1, -50.0 + 2 * r + 1
+
+
+def area_de(c, r, sub):
+    for nome, c0, r0, c1, r1 in (AREAS_SUB if sub else AREAS_SUP):
+        if c0 <= c <= c1 and r0 <= r <= r1:
+            return nome
+    return None
+
+
+# --- conferências: simetria, becos sem saída, cruzamentos e caminhos entre bases e túnel
+assinalados = 0
+for r in range(H):
+    for c in range(W):
+        if g[r][c] != g[H - 1 - r][W - 1 - c] or Z[r][c] != Z[H - 1 - r][W - 1 - c]:
+            assinalados += 1
+print("assimetrias (grade ou zona):", assinalados)
+
+passavel = [[g[r][c] != "#" and g[r][c] != "p" for c in range(W)] for r in range(H)]
+
+
+def vizinhos(c, r):
+    for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        x, y = c + dc, r + dr
+        if 0 <= x < W and 0 <= y < H and passavel[y][x]:
+            yield x, y
+
+
+def distancias(origem):
+    dist = {origem: 0}
+    fila = deque([origem])
+    while fila:
+        c, r = fila.popleft()
+        for x, y in vizinhos(c, r):
+            if (x, y) not in dist:
+                dist[(x, y)] = dist[(c, r)] + 1
+                fila.append((x, y))
+    return dist
+
+
+def cel(p):
+    return int((p[0] + 60) // 2), int((p[2] + 50) // 2)
+
+
+ini = (10, 40)
+dist_a = distancias(ini)
+sup = [(c, r) for r in range(H) for c in range(W) if passavel[r][c] and Z[r][c] != "U"]
+print("células de superfície alcançáveis a partir da Base A:", sum(1 for p in sup if p in dist_a), "de", len(sup))
+print("caminho Base A -> Base B:", dist_a.get((49, 9)), "células")
+print("caminho Base A -> entrada norte do túnel:", dist_a.get((29, 13)), "células")
+print("caminho Base A -> centro do túnel:", dist_a.get((29, 25)), "células (passa pela entrada)")
+becos = cruzamentos = 0
+for c, r in sup:
+    n = sum(1 for _ in vizinhos(c, r))
+    if n == 1:
+        becos += 1
+    elif n >= 3:
+        cruzamentos += 1
+print("becos sem saída (células):", becos, " cruzamentos (células com 3 ou mais saídas):", cruzamentos)
+
+# --- saídas
+with open(os.path.join(AQUI, "grade.txt"), "w") as f:
     for row in g:
         f.write("".join(row) + "\n")
-with open("zonas.txt", "w") as f:
+with open(os.path.join(AQUI, "zonas.txt"), "w") as f:
     for row in Z:
         f.write("".join(z if z else "#" for z in row) + "\n")
+
+
+def gd_lista(linhas, nome):
+    out = ["const %s := [" % nome]
+    out += ['\t"%s",' % linha for linha in linhas]
+    out.append("]")
+    return out
+
+
+def gd_areas():
+    out = ["const AREAS := ["]
+    for nome, c0, r0, c1, r1 in AREAS_SUP:
+        out.append('\t["%s", %d, %d, %d, %d, false],' % (nome, c0, r0, c1, r1))
+    for nome, c0, r0, c1, r1 in AREAS_SUB:
+        out.append('\t["%s", %d, %d, %d, %d, true],' % (nome, c0, r0, c1, r1))
+    out.append("]")
+    return out
+
+
+linhas = ['## Gerado por tools/dust2/desenho.py. Não editar à mão: rode o script e copie a saída.',
+          "extends RefCounted", ""]
+linhas += gd_lista(["".join(row) for row in g], "GRADE") + [""]
+linhas += gd_lista(["".join(z if z else "#" for z in row) for row in Z], "ZONAS") + [""]
+linhas += gd_areas() + [""]
+linhas += ["const BASES := [Vector3(%.1f, %.1f, %.1f), Vector3(%.1f, %.1f, %.1f)]" % (BASE_A + BASE_B), ""]
+linhas += ["const LUZES := ["] + ["\tVector3(%.1f, %.1f, %.1f)," % p for p in LUZES] + ["]", ""]
+linhas += ["const PLACAS := ["] + ['\t["%s", Vector3(%.1f, %.1f, %.1f)],' % (t, *p) for t, p in PLACAS] + ["]", ""]
+with open(os.path.join(SCRIPTS, "dust2_dados.gd"), "w") as f:
+    f.write("\n".join(linhas) + "\n")
 
 for r in range(H):
     print("%2d %s   %s" % (r, "".join(g[r]), "".join(z if z else "#" for z in Z[r])))

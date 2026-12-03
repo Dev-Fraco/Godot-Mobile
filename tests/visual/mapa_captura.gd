@@ -1,9 +1,12 @@
 extends SceneTree
-## Captura visual do mapa Dust 2 (precisa de tela): grama e pegadas perto do spawn T, uma parede de tijolo e uma vista de cima.
+## Captura visual do mapa Dust 2 (precisa de tela): vista de cima, grama e pegadas no canteiro do sudeste, uma parede de
+## tijolo da borda oeste, o túnel com as luminárias por dentro e o minimapa com o nome da área (Base A).
 ## Rodar: xvfb-run -a godot --path . --rendering-method gl_compatibility -s res://tests/visual/mapa_captura.gd
 ## As imagens vão para a pasta de dados do usuário (user://capturas_mapa/).
 
 const SAIDA := "user://capturas_mapa"
+const BASE_A := Vector3(-39.0, 0.0, 31.0)
+const PEGADAS_CENTRO := Vector3(38.2, 0.0, 29.5)   # canteiro de grama a sudeste (zona G), onde os passos ficam
 
 
 func _initialize() -> void:
@@ -36,7 +39,6 @@ func _run() -> void:
 	root.add_child(mapa)
 	for i in 5:
 		await process_frame
-	var S = load("res://scripts/dust2.gd")
 	var jog: Player = null
 	for c in mapa.find_children("*", "", true, false):
 		if c is Player:
@@ -49,23 +51,29 @@ func _run() -> void:
 	await _salva("01_mapa_de_cima")
 	cima.queue_free()
 
-	# 2) grama e pegadas perto do spawn T (a câmera olha o chão, de perto)
+	# 2) grama e pegadas no canteiro do sudeste: seis passos, alternando os pés
 	for k in 6:
-		mapa.marcar_pegada(Vector2(-39.0 + k * 0.45, 37.0 - k * 0.2 + (0.11 if k % 2 == 0 else -0.11)), Vector2(1.0, -0.2).normalized())
-	_camera(S.SPAWN_T + Vector3(-3.0, 2.2, 6.0), S.SPAWN_T + Vector3(-1.0, 0.0, 0.0))
+		mapa.marcar_pegada(Vector2(PEGADAS_CENTRO.x - 1.1 + k * 0.45, PEGADAS_CENTRO.z + 0.5 - k * 0.2 + (0.11 if k % 2 == 0 else -0.11)),
+			Vector2(1.0, -0.2).normalized())
+	_camera(PEGADAS_CENTRO + Vector3(-3.0, 2.2, 6.0), PEGADAS_CENTRO + Vector3(-1.0, 0.0, 0.0))
 	await _salva("02_grama_e_pegadas")
-	# close nas pegadas, de cima e de perto (os seis carimbos estão em x -39..-36,75, z 36..37)
-	_camera(Vector3(-37.8, 1.2, 39.6), Vector3(-37.8, 0.0, 36.6))
+	# de perto, a câmera mais baixa, sobre os carimbos
+	_camera(PEGADAS_CENTRO + Vector3(0.0, 1.2, 3.5), PEGADAS_CENTRO + Vector3(0.0, 0.0, -0.5))
 	await _salva("04_pegadas_de_perto")
 
-	# 3) parede de tijolo: primeira parede com o material do tijolo, vista de frente
-	var tijolo: MeshInstance3D = null
-	for n in mapa.find_children("parede_tijolo", "MeshInstance3D", true, false):
-		tijolo = n
-	if tijolo != null:
-		var centro: Vector3 = tijolo.global_transform * tijolo.mesh.get_aabb().get_center()
-		_camera(centro + Vector3(0.0, 1.0, 7.0), centro)
-		await _salva("03_parede_tijolo")
+	# 3) parede de tijolo da borda oeste (célula de x -50 a -48, z 0 a 2), vista de dentro do mapa
+	_camera(Vector3(-44.5, 1.6, 1.0), Vector3(-49.0, 1.5, 1.0))
+	await _salva("03_parede_tijolo")
+
+	# 4) túnel por dentro: chão preto, teto preto e as luminárias penduradas (o jogador fica no túnel, para o minimapa)
+	jog.global_position = Vector3(0.0, -3.2, -12.0)
+	_camera(Vector3(0.0, -1.6, -17.0), Vector3(0.0, -2.0, 8.0))
+	await _salva("05_tunel_com_luminarias")
+
+	# 5) minimapa na Base A: o nome da área aparece no HUD
+	jog.global_position = BASE_A
+	_camera(BASE_A + Vector3(0.0, 6.0, 8.0), BASE_A)
+	await _salva("06_base_a_e_minimapa")
 
 	print("FIM")
 	quit(0)

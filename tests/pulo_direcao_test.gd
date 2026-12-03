@@ -1,7 +1,7 @@
 extends SceneTree
 ## Teste (headless): correndo, pulo, gira a câmera 180° no ar, pousa e clica em pular logo depois. O segundo pulo sai
 ## para onde a câmera aponta, sem deslizar (velocidade e corpo na mesma direção, e a câmera segue essa direção), e a
-## câmera não sobe com o boneco.
+## câmera sobe e desce com o boneco.
 ## Rodar: godot --headless --path . -s res://tests/pulo_direcao_test.gd
 
 var _failed := 0
@@ -82,11 +82,12 @@ func _run() -> void:
 			desliza_max = maxf(desliza_max, _angulo(v, corpo))
 			contra_camera_max = maxf(contra_camera_max, _angulo(v, fwd_cam))
 		velocidade_min = minf(velocidade_min, v.length())
-		altura_max = maxf(altura_max, absf(cam.global_position.y - (chao + 1.5)))
+		if not jog.is_on_floor():
+			altura_max = maxf(altura_max, absf(cam.global_position.y - (jog.global_position.y + 1.5)))
 	_check("o pulo sai para onde a câmera aponta", contra_camera_max < 3.0, "maior desvio da câmera=%.1f graus" % contra_camera_max)
 	_check("sem deslizar: velocidade e corpo na mesma direção", desliza_max < 3.0, "maior desvio do corpo=%.1f graus" % desliza_max)
 	_check("o pulo mantém a velocidade de corrida", velocidade_min > 5.0, "menor velocidade=%.2f" % velocidade_min)
-	_check("a câmera não sobe com o boneco no segundo pulo", altura_max < 0.05, "desvio=%.3f m" % altura_max)
+	_check("a câmera sobe com o boneco no segundo pulo", altura_max < 0.2, "desvio=%.3f m" % altura_max)
 
 	print("---")
 	print("FALHAS: %d" % _failed if _failed > 0 else "TODOS OS TESTES PASSARAM")

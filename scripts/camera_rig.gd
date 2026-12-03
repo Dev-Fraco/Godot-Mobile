@@ -26,8 +26,8 @@ var first_person := false
 var _fp := 0.0
 var camera: Camera3D
 var _arm: SpringArm3D
-var _chao_y := 0.0           # altura do chão sob o jogador: a câmera segue o chão, não o pulo
-var _chao_pronto := false
+var _altura := 0.0           # altura que a câmera segue: a do boneco, inclusive no pulo e na queda
+var _altura_pronta := false
 
 
 func setup(t: Node3D) -> void:
@@ -69,16 +69,15 @@ func _process(delta: float) -> void:
 	_fp = move_toward(_fp, 1.0 if first_person else 0.0, delta * 10.0)
 	if not freelook:
 		look_offset = lerpf(look_offset, 0.0, clampf(delta * 10.0, 0.0, 1.0))
-	# altura: segue o chão (suavizado, para degraus e rampas não darem solavanco), mas não o pulo:
-	# no ar a câmera fica parada e o boneco sobe e desce na tela
-	if not _chao_pronto:
-		_chao_y = target.global_position.y
-		_chao_pronto = true
+	# altura: segue o boneco, inclusive no pulo, na queda e na janela. No chão a suavização evita solavanco nos degraus e
+	# rampas; no ar a câmera segue mais de perto, para o pulo não ficar para trás.
+	if not _altura_pronta:
+		_altura = target.global_position.y
+		_altura_pronta = true
 	var pulando = target.get("_vault_t")
 	var no_ar := target is CharacterBody3D and (not (target as CharacterBody3D).is_on_floor() or (pulando != null and float(pulando) > 0.0))
-	if not no_ar:
-		_chao_y = lerpf(_chao_y, target.global_position.y, clampf(delta * 8.0, 0.0, 1.0))
-	global_position = Vector3(target.global_position.x, _chao_y + HEIGHT, target.global_position.z)
+	_altura = lerpf(_altura, target.global_position.y, clampf(delta * (80.0 if no_ar else 8.0), 0.0, 1.0))
+	global_position = Vector3(target.global_position.x, _altura + HEIGHT, target.global_position.z)
 	rotation = Vector3(0.0, yaw + look_offset, 0.0)
 	# o ombro é empurrado para dentro do campo livre: se a parede do lado estiver mais perto que o ombro, ele para antes dela
 	_arm.position = Vector3(_ombro_livre(lerpf(SHOULDER, 0.0, _fp)), 0.0, 0.0)

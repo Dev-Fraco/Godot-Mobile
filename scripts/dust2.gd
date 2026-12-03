@@ -23,6 +23,13 @@ const PASSO_S := 0.36           # intervalo entre um pé e o outro
 const PE_LATERAL := 0.11        # distância de cada pé ao centro do corpo
 const PASSO_MIN := 1.2          # velocidade (m/s) abaixo da qual não há pegada
 const LAMINAS := 15000          # número de lâminas de grama
+const LOD_M := 60.0             # companheiros e inimigos mais longe que isso param de processar (economia no celular)
+## Companheiros de equipe (8x8): sete paradas dentro da Base A. Não seguem o jogador (não têm colisão e andariam por paredes).
+const COMPANHEIROS := [Vector3(-44.0, 0.0, 28.0), Vector3(-42.0, 0.0, 31.0), Vector3(-44.0, 0.0, 35.0),
+		Vector3(-38.0, 0.0, 27.0), Vector3(-36.0, 0.0, 30.0), Vector3(-36.0, 0.0, 35.0), Vector3(-38.0, 0.0, 38.0)]
+## Equipe adversária (8x8): oito bots parados dentro da Base B. São alvos (recebem tiro) e não atiram.
+const INIMIGOS := [Vector3(36.0, 0.0, -26.0), Vector3(38.0, 0.0, -28.0), Vector3(42.0, 0.0, -26.0), Vector3(44.0, 0.0, -30.0),
+		Vector3(40.0, 0.0, -34.0), Vector3(36.0, 0.0, -36.0), Vector3(44.0, 0.0, -36.0), Vector3(42.0, 0.0, -40.0)]
 const RAIO_MINIMAPA := 40.0     # metros do centro do minimapa até a borda
 const PX_MINIMAPA := 4          # pixels por célula no mapa do minimapa (uma célula = 2 m)
 ## Texturas do chão, uma por camada do mapa de pesos (R, G, B, A): cores, escala (m por ciclo) e relevo.
@@ -61,6 +68,7 @@ var _grama_mat: ShaderMaterial
 var _mapa_tex: ImageTexture
 var _passo_t := 0.0
 var _pe_esquerdo := true
+var _lod_t := 0.0
 
 
 func _posicao_inicial() -> Vector3:
@@ -89,6 +97,7 @@ func _build_field() -> void:
 	estante.position = Vector3(-46.5, 0.0, 26.0)
 	_place_pickup("helmet", 2, Vector3(-42.0, 0.0, 34.0))
 	_place_pickup("vest", 2, Vector3(-40.0, 0.0, 34.0))
+	_monta_equipes()
 
 
 func _physics_process(delta: float) -> void:
@@ -101,6 +110,7 @@ func _physics_process(delta: float) -> void:
 		jog.velocity = Vector3.ZERO
 		return
 	_pegadas(jog, delta)
+	_ajusta_processamento(jog, delta)
 	if _grama_mat != null:
 		_grama_mat.set_shader_parameter("jogador", jog.global_position)
 
@@ -111,6 +121,8 @@ func _acha_jogador() -> Player:
 			if c is Player:
 				_jogador = c as Player
 				_jogador.renascimentos = DADOS.BASES.duplicate()   # as duas bases de renascer
+				for a in get_tree().get_nodes_in_group("allies"):
+					(a as Ally).bind(_jogador)                     # companheiros de equipe conhecem o jogador
 	return _jogador
 
 
@@ -355,6 +367,33 @@ func marcar_pegada(pe: Vector2, dir: Vector2) -> void:
 				var atual := _rastro_img.get_pixel(px, py).r
 				_rastro_img.set_pixel(px, py, Color(maxf(atual, val), 0.0, 0.0, 1.0))
 	_rastro_tex.update(_rastro_img)
+
+
+## Monta as duas equipes do 8x8: companheiros paradas na Base A e a equipe adversária paralisada na Base B.
+func _monta_equipes() -> void:
+	for p in COMPANHEIROS:
+		var a := Ally.new()
+		a.parado = true
+		a.position = p
+		add_child(a)
+	for p in INIMIGOS:
+		var d := Dummy.new()
+		d.position = p
+		add_child(d)
+
+
+## Processamento só perto do jogador: companheiros e inimigos longe param de processar (a posição continua no radar).
+func _ajusta_processamento(jog: Player, delta: float) -> void:
+	_lod_t -= delta
+	if _lod_t > 0.0:
+		return
+	_lod_t = 0.5
+	for g in ["allies", "targets"]:
+		for n in get_tree().get_nodes_in_group(g):
+			var no := n as Node3D
+			if no != null:
+				no.process_mode = Node.PROCESS_MODE_DISABLED if no.global_position.distance_to(jog.global_position) > LOD_M \
+					else Node.PROCESS_MODE_INHERIT
 
 
 func _place_pickup(kind: String, level: int, pos: Vector3) -> void:

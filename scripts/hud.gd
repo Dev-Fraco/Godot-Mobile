@@ -67,7 +67,9 @@ const LOOK_X := 0.42
 const EDIT_PANEL := [["mais", "TAMANHO +"], ["menos", "TAMANHO -"], ["opa_mais", "OPAC +"], ["opa_menos", "OPAC -"], ["salvar", "SALVAR"], ["sair", "SAIR"]]
 
 var player: Player
-var squad: Array = []        # aliados (Ally) mostrados na lista do esquadrão
+var squad: Array = []        # não usado para o desenho: o esquadrão vem do grupo "allies" (compatibilidade com set_squad)
+var _radar := RadarModel.new()
+var _mapa: Node = null
 var edit_mode := false
 var _layout := {}          # id -> {x, y, s, a}
 var _sel := ""
@@ -133,7 +135,58 @@ func _process(delta: float) -> void:
 		p["t"] = float(p["t"]) + delta
 	_popups = _popups.filter(func(p: Dictionary) -> bool: return float(p["t"]) < 0.9)
 	_atualiza_zoom(delta)
+	if player != null and player.cam_rig != null:
+		_radar.atualiza(delta, player, player.cam_rig.camera, get_tree(), player.get_world_3d().direct_space_state)
 	queue_redraw()
+
+
+func _mapa_grade() -> Node:
+	if _mapa == null or not is_instance_valid(_mapa):
+		_mapa = get_tree().get_first_node_in_group("mapa_grade")
+	return _mapa
+
+
+## Esquadrão: uma barra de vida por companheiro, em linha, sob o status. Cabe em tela vertical e horizontal.
+func _draw_esquadrao(size: Vector2, font: Font) -> void:
+	var aliados := get_tree().get_nodes_in_group("allies")
+	var x0 := size.x * 0.25
+	var y := size.y * 0.15
+	for i in aliados.size():
+		var a := aliados[i] as Ally
+		if a == null:
+			continue
+		var x := x0 + i * 46.0
+		var vivo := a.hp > 0.0
+		draw_string(font, Vector2(x, y), "A%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 1, 0.7))
+		draw_rect(Rect2(x, y + 4.0, 40.0, 6.0), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(x, y + 4.0, 40.0 * clampf(a.hp / Ally.MAX_HP, 0.0, 1.0), 6.0),
+			Color(0.4, 1, 0.5) if vivo else Color(0.6, 0.6, 0.6))
+
+
+## Pontos do radar (RadarModel). Quem está em outro nível vira anel com seta: ▲ acima, ▼ abaixo.
+func _draw_pontos_radar(c: Vector2, r: float, yaw: float, origem: Vector3, nivel_jog: int) -> void:
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var escala := r / RadarModel.ALCANCE_M
+	for p in _radar.pontos:
+		var pos: Vector3 = p["pos"]
+		var d := Vector2(pos.x - origem.x, pos.z - origem.z)
+		var m := Vector2(d.dot(right), d.dot(fwd)) * escala
+		var ponto := c + Vector2(m.x, -m.y)
+		var cor: Color
+		if p["tipo"] == "aliado":
+			cor = Color(0.4, 1, 0.5) if p["vivo"] else Color(0.6, 0.6, 0.6)
+		else:
+			cor = Color(1, 0.3, 0.3, 1.0 - 0.6 * float(p["idade"]) / RadarModel.MEMORIA_S)
+		var nivel: int = p["nivel"]
+		if nivel == nivel_jog:
+			draw_circle(ponto, 3.5, cor)
+		else:
+			draw_arc(ponto, 5.0, 0.0, TAU, 12, cor, 1.5)
+			if nivel > nivel_jog:
+				draw_colored_polygon(PackedVector2Array([ponto + Vector2(0, -9), ponto + Vector2(-4, -4), ponto + Vector2(4, -4)]), cor)
+			else:
+				draw_colored_polygon(PackedVector2Array([ponto + Vector2(0, 9), ponto + Vector2(-4, 4), ponto + Vector2(4, 4)]), cor)
 
 
 # ---------- layout (posição, tamanho e opacidade) ----------
@@ -587,11 +640,7 @@ func _draw_player_state(size: Vector2, font: Font) -> void:
 		Player.SIGHT_NAMES[player.sight_index] if player.aim_on else "sem mira",
 		player.medkits, player.inhalers]
 	draw_string(font, Vector2(size.x * 0.25, size.y * 0.125), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
-	# lista do esquadrão (vazia quando não há colegas)
-	for i in squad.size():
-		var a := squad[i] as Ally
-		var sq := "Aliado %d: %s  %d / %d HP" % [i + 1, "vivo" if a.hp > 0.0 else "caído", int(a.hp), int(Ally.MAX_HP)]
-		draw_string(font, Vector2(size.x * 0.25, size.y * 0.15 + i * 20), sq, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.6, 1, 0.7))
+	_draw_esquadrao(size, font)
 	if player.medkit_t > 0.0:
 		var f := clampf(player.medkit_t / Player.MEDKIT_TIME, 0.0, 1.0)
 		draw_rect(Rect2(center.x - 100, center.y + 60, 200 * f, 10), Color(0.4, 1, 0.5))
@@ -753,34 +802,12 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 	var r := size.y * 0.15
 	draw_circle(c, r, Color(0, 0, 0, 0.45))
 	# mapa do lugar (quando a cena tem um): desenhado dentro do círculo, girando com a câmera
-	var mapa := get_tree().get_first_node_in_group("mapa_grade")
+	var mapa := _mapa_grade()
 	if mapa != null:
 		mapa.desenha_minimapa(self, c, r, player.cam_rig.yaw, player.global_position)
 	draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
-	var yaw: float = player.cam_rig.yaw
-	var fwd := Vector2(-sin(yaw), -cos(yaw))
-	var right := Vector2(cos(yaw), -sin(yaw))
-	var scale := r / 40.0
-	for node in get_tree().get_nodes_in_group("targets"):
-		var t := node as Node3D
-		if t == null or not t.visible:
-			continue
-		var d := Vector2(t.global_position.x - player.global_position.x, t.global_position.z - player.global_position.z)
-		if d.length() > 40.0:
-			continue
-		var m := Vector2(d.dot(right), d.dot(fwd)) * scale
-		draw_circle(c + Vector2(m.x, -m.y), 3.5, Color(1, 0.3, 0.3))
-	# aliados do esquadrão: verde se vivos, cinza se caídos
-	for a in squad:
-		var ally := a as Ally
-		if ally == null:
-			continue
-		var d := Vector2(ally.global_position.x - player.global_position.x, ally.global_position.z - player.global_position.z)
-		if d.length() > 40.0:
-			continue
-		var m := Vector2(d.dot(right), d.dot(fwd)) * scale
-		var acol := Color(0.4, 1, 0.5) if ally.hp > 0.0 else Color(0.6, 0.6, 0.6)
-		draw_circle(c + Vector2(m.x, -m.y), 3.5, acol)
+	# inimigos só aparecem se vistos ou marcados pela equipe; companheiros sempre (RadarModel)
+	_draw_pontos_radar(c, r, player.cam_rig.yaw, player.global_position, RadarModel.nivel_de(player.global_position))
 	# jogador: ponto e seta da frente
 	draw_circle(c, 4.0, Color.WHITE)
 	draw_line(c, c + Vector2(0, -r * 0.7), Color(1, 0.9, 0.3), 2.0)

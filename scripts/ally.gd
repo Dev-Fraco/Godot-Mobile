@@ -17,6 +17,7 @@ const RAY_MASK := 1 | 4 | 8 | 16                   # ambiente, alvos (torso/memb
 var hp := MAX_HP
 var player: Node3D
 var aim_target: Target                             # alvo atual; null se não há alvo à vista
+var parado := false                                # companheiro de equipe em posição: não segue o jogador (não tem colisão, andaria através das paredes)
 
 var _human: AnimCharacter
 var _fire_cd := 0.0
@@ -61,7 +62,8 @@ func _physics_process(delta: float) -> void:
 	_fire_cd = maxf(0.0, _fire_cd - delta)
 	var eye := global_position + Vector3(0, EYE_Y, 0)
 	aim_target = _pick_visible(eye)
-	_move(delta)
+	if not parado:
+		_move(delta)
 	if aim_target != null and _fire_cd <= 0.0:
 		_fire(eye)
 	var face_dir := Vector3.ZERO

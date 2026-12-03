@@ -119,6 +119,17 @@ func _run() -> void:
 	_check("arsenal dentro da Base A", estante != null and mapa.nome_do_lugar(estante.global_position) == "Base A",
 		"em='%s'" % (mapa.nome_do_lugar(estante.global_position) if estante != null else "-"))
 
+	# equipes do 8x8: sete companheiros (grupo allies, conhecem o jogador, parados) e oito inimigos parados (grupo targets)
+	var companheiros := mapa.get_tree().get_nodes_in_group("allies")
+	_check("sete companheiros de equipe", companheiros.size() == 7, "n=%d" % companheiros.size())
+	_check("companheiros vinculados ao jogador e parados",
+		companheiros.size() > 0 and (companheiros[0] as Ally).player == jog and (companheiros[0] as Ally).parado)
+	var inimigos := 0
+	for n in mapa.get_tree().get_nodes_in_group("targets"):
+		if n is Dummy:
+			inimigos += 1
+	_check("oito inimigos parados (targets)", inimigos == 8, "n=%d" % inimigos)
+
 	# renascimento: a lista de renascer tem as duas bases; quem cai sem vida volta à base mais perto
 	_check("dois pontos de renascer (as duas bases)", jog.renascimentos.size() == 2, "n=%d" % jog.renascimentos.size())
 	jog._onde_caiu = Vector3(35.0, 0.0, -25.0)

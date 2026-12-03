@@ -7,12 +7,13 @@ extends RefCounted
 const VELOCIDADE := 120.0    # m/s do pontinho (visual)
 const TAMANHO := 0.04        # raio do pontinho (m)
 const TEMPO_MIN := 0.03      # s: mesmo um tiro curto aparece por um instante
+const TEMPO_MAX := 1.5       # s: um tiro sem alvo pode ir a 1 km (ALCANCE_TIRO); o pontinho não fica no ar por minutos
 static var _vivos: Array = []
 
 
-## Tempo que o pontinho leva do cano até o ponto do impacto.
+## Tempo que o pontinho leva do cano até o ponto do impacto. Até ~180 m é a velocidade de sempre; mais longe, anda mais depressa.
 static func duracao(comprimento: float) -> float:
-	return maxf(TEMPO_MIN, comprimento / VELOCIDADE)
+	return clampf(comprimento / VELOCIDADE, TEMPO_MIN, TEMPO_MAX)
 
 
 static func spawn(parent: Node, from: Vector3, to: Vector3) -> void:

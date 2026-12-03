@@ -8,6 +8,7 @@ extends Node3D
 const HEIGHT := 1.5
 const ARM_LENGTH := 3.2
 const SHOULDER := 0.55
+const OMBRO_FOLGA := 0.15      # m: folga entre o ombro e a parede que o empurra para dentro
 const PITCH_MIN := -1.2217305   # -70 graus (negativo = olhando para cima)
 const PITCH_MAX := 1.3089969    # +75 graus (positivo = olhando para baixo)
 
@@ -66,8 +67,6 @@ func _process(delta: float) -> void:
 	if target == null:
 		return
 	_fp = move_toward(_fp, 1.0 if first_person else 0.0, delta * 10.0)
-	_arm.spring_length = lerpf(arm_length, 0.02, _fp)
-	_arm.position = Vector3(lerpf(SHOULDER, 0.0, _fp), 0.0, 0.0)
 	if not freelook:
 		look_offset = lerpf(look_offset, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	# altura: segue o chão (suavizado, para degraus e rampas não darem solavanco), mas não o pulo:
@@ -81,5 +80,39 @@ func _process(delta: float) -> void:
 		_chao_y = lerpf(_chao_y, target.global_position.y, clampf(delta * 8.0, 0.0, 1.0))
 	global_position = Vector3(target.global_position.x, _chao_y + HEIGHT, target.global_position.z)
 	rotation = Vector3(0.0, yaw + look_offset, 0.0)
+	# o ombro é empurrado para dentro do campo livre: se a parede do lado estiver mais perto que o ombro, ele para antes dela
+	_arm.position = Vector3(_ombro_livre(lerpf(SHOULDER, 0.0, _fp)), 0.0, 0.0)
 	_arm.rotation = Vector3(-pitch, 0.0, 0.0)
+	# o comprimento do braço é checado aqui, no mesmo quadro (o SpringArm3D calcula na física e pode ficar um passo atrás)
+	_arm.spring_length = _braco_livre(lerpf(arm_length, 0.02, _fp))
 	camera.fov = lerpf(camera.fov, fov_target, clampf(delta * 12.0, 0.0, 1.0))
+
+
+## Comprimento do braço que não atravessa parede: um raio do ombro até a posição desejada da câmera. Se bater antes,
+## o braço para uma folga (a margem do SpringArm3D) antes da parede.
+func _braco_livre(comprimento: float) -> float:
+	var piv := _arm.global_position
+	var costas := _arm.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(piv, piv + costas * comprimento, 1 | 16)
+	if target is CollisionObject3D:
+		q.exclude = [(target as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return comprimento
+	return maxf(0.0, piv.distance_to(hit.position) - _arm.margin)
+
+
+## Distância do ombro (m, para a direita) que não entra em parede: um raio do centro do jogador até o ombro. Se bater em
+## geometria antes, o ombro para a uma folga (OMBRO_FOLGA) antes dela. Sem parede, devolve o ombro inteiro.
+func _ombro_livre(ombro: float) -> float:
+	if ombro <= 0.0 or target == null:
+		return ombro
+	var centro := global_position
+	var fim := centro + global_transform.basis.x * ombro
+	var q := PhysicsRayQueryParameters3D.create(centro, fim, 1 | 16)
+	if target is CollisionObject3D:
+		q.exclude = [(target as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return ombro
+	return maxf(0.0, centro.distance_to(hit.position) - OMBRO_FOLGA)

@@ -55,6 +55,8 @@ const BUTTONS := [
 	["reload", 0.586, 0.771, 0.080, "RECARGA"],
 	["prone", 0.701, 0.850, 0.090, "DEITAR"],
 	["fire", 0.870, 0.771, 0.175, "ATIRAR"],
+	# TIRO: atira como o ATIRAR, mas o arrasto não mexe na câmera e o toque não liga o ímã da mira
+	["tiro", 0.93, 0.52, 0.09, "TIRO"],
 	["inhaler", 0.42, 0.80, 0.05, "INAL"],
 	["freelook", 0.42, 0.92, 0.045, "OLHO"],
 	["estante", 0.30, 0.36, 0.06, "ARSENAL"],
@@ -589,7 +591,7 @@ func _draw() -> void:
 			continue
 		_draw_round(c, r, pressed, a)
 		var label := str(b[4])
-		if id == "fire" and player != null and player.knocked:
+		if (id == "fire" or id == "tiro") and player != null and player.knocked:
 			label = "AJUDA"       # sem aliados por perto, ninguém responde
 		var fs := 15 if r >= 60.0 else 12
 		draw_string(font, c + Vector2(-r, fs * 0.4), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(0.92, 1, 0.98, 0.95 * a))
@@ -613,7 +615,7 @@ func _button_visible(id: String) -> bool:
 	if id == "aim" and player != null and not player.arma_pode_mirar():
 		return false
 	if player != null and player.cam_rig != null and player.cam_rig.first_person:
-		return id == "aim" or id == "fire" or id.begins_with("arma")
+		return id == "aim" or id == "fire" or id == "tiro" or id.begins_with("arma")
 	if id == "estante":
 		return player != null and player.estante_proxima() != null
 	return true

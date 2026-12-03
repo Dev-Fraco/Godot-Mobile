@@ -9,7 +9,10 @@ signal parede_atingida(screen_pos: Vector2, text: String)   # dano azul na mural
 signal arsenal_pedido          # o jogador apertou ARSENAL perto de uma estante de amostras
 
 const MAX_HP := 200.0
-const RANGE := 150.0
+## Até onde o raio do tiro procura alvo, em metros. A maior arena (dust2, 120 x 100 m) tem ~156 m de diagonal, então
+## este valor não limita nenhum tiro do jogo: para as armas sem alcance efetivo, a distância é a do mapa. Espingardas
+## perdem os acertos pela chance (WeaponConfig.chance_de_acerto), não pelo raio.
+const ALCANCE_TIRO := 1000.0
 const ACCEL := 22.0
 const CORRIDA_GIRO := 8.0                # rad/s: a direção da corrida gira até ~460°/s (virar a câmera depressa não para o boneco)
 const GIRO_CORPO := 8.0                  # rad/s: o corpo gira na mesma velocidade que a direção da corrida (sem deslizar)
@@ -23,8 +26,6 @@ const MEDKIT_HEAL := 75.0
 const INFINITE_AMMO := true         # munição infinita: o tiro não gasta o pente nem a reserva
 const ASSIST_CONE := 0.1745329   # 10 graus (4x os 2,5 de antes): cone do travamento magnético
 const ENTRADA_IMA_S := 0.3       # o ímã entra aos poucos depois de apertar atirar: 0 até força total em 0,3 s
-const FRICTION := 0.25           # fração do arrasto para cima que o torso retém
-const BREAK_PX_S := 1100.0       # arrasto mais rápido que isto vence o atrito e sobe até a cabeça
 const SIGHT_NAMES := ["sem mira", "ponto vermelho", "2x", "4x", "8x"]
 const SIGHT_2X := 2                # índice da mira 2x em SIGHT_NAMES: usa a foto da mira (hud.gd)
 const SIGHT_4X := 3                # índice da mira 4x em SIGHT_NAMES: também usa a foto da mira
@@ -77,7 +78,9 @@ var _aim_holding := false    # botão MIRAR pressionado com a mira já ligada
 var _aim_hold_t := 0.0
 var _aim_cycled := false     # o toque longo desta pressão já trocou a ampliação
 var _aim_t := 0.0             # tempo mirando (primeira pessoa só depois de 0,1 s)
-var fire_held := false
+var fire_held := false          # algum botão de tiro está apertado (ATIRAR ou TIRO)
+var fire_main_held := false     # o botão ATIRAR está apertado: só ele liga o ímã da mira (câmera)
+var tiro_held := false          # o botão TIRO está apertado: atira sem mexer na câmera
 var _gatilho_t := 0.0         # segundos desde que o gatilho foi apertado (atraso inicial da arma)
 var _ima_t := 0.0             # segundos com o gatilho apertado, para o ímã entrar aos poucos (ENTRADA_IMA_S)
 var medkit_held := false
@@ -155,6 +158,8 @@ func _physics_process(delta: float) -> void:
 		sprint_held = false
 		sprint_toggle = false
 		fire_held = false
+		fire_main_held = false
+		tiro_held = false
 		jump_pending = false
 	_update_medkit(delta)
 	_update_inhaler(delta)
@@ -248,14 +253,19 @@ func _physics_process(delta: float) -> void:
 
 func on_button(id: String, down: bool) -> void:
 	match id:
-		"fire":
+		"fire", "tiro":
 			if down and muralha_ghost != null:
 				_confirm_muralha()        # na prévia, atirar confirma a implantação (sem tiro)
 			else:
-				if down:
+				var ja_atirava := fire_held
+				if id == "fire":
+					fire_main_held = down
+				else:
+					tiro_held = down     # TIRO: não liga o ímã, então a câmera não se mexe sozinha
+				fire_held = fire_main_held or tiro_held
+				if fire_held and not ja_atirava:
 					_gatilho_t = 0.0
 					_ima_t = 0.0
-				fire_held = down
 		"sprint":
 			if down:
 				if posture_state == 2:
@@ -337,16 +347,13 @@ func on_look_drag(rel: Vector2) -> void:
 	cam_rig.look(rel, _settings().deg_per_px(current_sens_key()))
 
 
-## Arrasto do botão de atirar. Com travamento no torso, o arrasto para cima é retido (atrito) até vencer o limiar.
-func on_fire_drag(rel: Vector2, dt: float) -> void:
-	var up_speed := -rel.y / maxf(dt, 0.001)
-	var fy := rel.y
-	if locked and rel.y < 0.0 and up_speed < BREAK_PX_S:
-		fy = rel.y * FRICTION
+## Arrasto do botão de atirar: a câmera segue o dedo inteiro, mesmo com o alvo travado. O travamento só puxa a mira
+## de volta para o torso (ímã); ele não come o movimento pequeno do dedo.
+func on_fire_drag(rel: Vector2, _dt: float) -> void:
 	# arrasto de tiro: Sens X (horizontal) e Sens Y (vertical), escaladas pela barra do contexto em uso
 	var st := _settings()
 	var key := current_sens_key()
-	cam_rig.look_xy(Vector2(rel.x, fy), st.deg_per_axis("sens_x", key), st.deg_per_axis("sens_y", key))
+	cam_rig.look_xy(rel, st.deg_per_axis("sens_x", key), st.deg_per_axis("sens_y", key))
 
 
 ## Campo de visão da câmera do jogador. Com foto (2x, 4x, 8x) fica em 70°: o zoom aparece só dentro da lente
@@ -395,7 +402,7 @@ func _update_visual(delta: float, sprinting: bool) -> void:
 
 func _aim_assist(delta: float) -> void:
 	locked = false
-	if not fire_held or _settings().precision_mode == 2:
+	if not fire_main_held or _settings().precision_mode == 2:
 		return
 	if _settings().precision_mode == 1 and aim_on:
 		return
@@ -404,6 +411,7 @@ func _aim_assist(delta: float) -> void:
 	var fwd := -cam.global_transform.basis.z
 	var best := ASSIST_CONE
 	var best_t: Target = null
+	var espaco := get_world_3d().direct_space_state
 	for node in get_tree().get_nodes_in_group("targets"):
 		var t := node as Target
 		if t == null or not t.visible:
@@ -411,6 +419,9 @@ func _aim_assist(delta: float) -> void:
 		var dir := (t.torso_position() - cam.global_position).normalized()
 		var ang := fwd.angle_to(dir)
 		if ang < best:
+			# atrás de parede ou muralha não gruda: a linha da câmera até o torso tem que estar livre
+			if not EnemyVisibility.clear_line(espaco, cam.global_position, t.torso_position(), 1 | 16, [get_rid()]):
+				continue
 			best = ang
 			best_t = t
 	if best_t == null:
@@ -456,7 +467,7 @@ func _disparar() -> void:
 		var dir := frente
 		if weapon.dispersao_graus > 0.0:
 			dir = direcao_espalhada(frente, cam.global_transform.basis, weapon.dispersao_graus)
-		_projetil(origem, origem + dir * RANGE, cam)
+		_projetil(origem, origem + dir * ALCANCE_TIRO, cam)
 
 
 func _projetil(origem: Vector3, ate: Vector3, cam: Camera3D) -> void:

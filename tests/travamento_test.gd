@@ -79,6 +79,7 @@ func _run() -> void:
 	var erro := _erro_graus(jog, alvo)
 	_check("alvo a ~7 graus do centro", erro > 6.0 and erro < 8.5, "%.2f graus" % erro)
 	jog.fire_held = true
+	jog.fire_main_held = true     # o ímã só liga com o botão ATIRAR (o TIRO não puxa a mira)
 	jog._aim_assist(0.0)
 	_check("trava a 7 graus do centro", jog.locked)
 

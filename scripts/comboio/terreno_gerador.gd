@@ -18,6 +18,14 @@ const BASE_B := Vector2(416.0, 416.0)
 const RIO_PROFUNDIDADE := 7.0    # quanto o leito do rio fica abaixo do terreno (m)
 const CORES := [Color(0.30, 0.44, 0.20), Color(0.44, 0.42, 0.39), Color(0.46, 0.36, 0.25), Color(0.24, 0.24, 0.25)]
 const RUGOSIDADE := [0.85, 0.7, 0.9, 0.6]
+const ALTURA_CIDADE := 22.0      # plataforma plana da cidade (m)
+const CIDADE_CENTRO := Vector2(330.0, 300.0)
+const CIDADE_RAIO := 60.0        # plana até ~51 m do centro e suave até 60 m
+const TUNEL_Z := 220.0           # eixo da passagem coberta (z)
+const TUNEL_PISO := 10.0         # piso da passagem (m)
+const TUNEL_TETO := 12.5         # base do teto da passagem (m): altura livre de 2,5 m
+const TUNEL_TETO_X0 := 136.0     # o teto cobre de x = 136 a 204 (onde o piso já está em 10 m)
+const TUNEL_TETO_X1 := 204.0
 
 var _base: FastNoiseLite
 var _montanha: FastNoiseLite
@@ -63,6 +71,9 @@ func altura(x: float, z: float) -> float:
 	h += montanha * (18.0 + 55.0 * cumes)
 	h -= RIO_PROFUNDIDADE * _leito(x, z)
 	h = lerpf(h, ALTURA_BASE, _plato(x, z))
+	h = lerpf(h, ALTURA_BASE, _faixa_tunel(x, z))
+	h = lerpf(h, ALTURA_CIDADE, _cidade(x, z))
+	h = lerpf(h, _piso_tunel(x), _trincheira(x, z))
 	return maxf(h, 0.5)
 
 
@@ -78,6 +89,45 @@ func _plato(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 	var d: float = minf(p.distance_to(BASE_A), p.distance_to(BASE_B)) / RAIO_BASE
 	return 1.0 - smoothstep(0.8, 1.6, d)
+
+
+## Cidade: quanto o ponto está na plataforma plana da cidade (1 dentro, 0 fora).
+func _cidade(x: float, z: float) -> float:
+	var d: float = Vector2(x, z).distance_to(CIDADE_CENTRO) / CIDADE_RAIO
+	return 1.0 - smoothstep(0.85, 1.3, d)
+
+
+## Quanto o ponto está na faixa nivelada em volta da passagem (1 na faixa, 0 longe dela).
+func _faixa_tunel(x: float, z: float) -> float:
+	var fz: float = 1.0 - smoothstep(4.0, 8.0, absf(z - TUNEL_Z))
+	var fx: float = smoothstep(116.0, 128.0, x) * (1.0 - smoothstep(216.0, 226.0, x))
+	return fz * fx
+
+
+## Quanto o ponto está na trincheira da passagem (1 no eixo, 0 fora da largura de 4 m).
+func _trincheira(x: float, z: float) -> float:
+	var fz: float = 1.0 - smoothstep(1.8, 2.2, absf(z - TUNEL_Z))
+	var fx: float = smoothstep(126.0, 130.0, x) * (1.0 - smoothstep(210.0, 214.0, x))
+	return fz * fx
+
+
+## Piso da passagem ao longo de x: 14 m nas pontas, desce em rampa de 8 m até 10 m e sobe de volta.
+func _piso_tunel(x: float) -> float:
+	var entrada: float = clampf((x - 128.0) / 8.0, 0.0, 1.0)
+	var saida: float = clampf((212.0 - x) / 8.0, 0.0, 1.0)
+	return lerpf(ALTURA_BASE, TUNEL_PISO, minf(entrada, saida))
+
+
+## Ruas da cidade: faixas de 5 m entre os lotes (grade de 16 m, a mesma de ComboioCidade.PASSO).
+func _rua(x: float, z: float) -> float:
+	var rx: float = 1.0 - smoothstep(1.5, 2.5, absf(fmod(x - CIDADE_CENTRO.x + 2000.0, 16.0) - 8.0))
+	var rz: float = 1.0 - smoothstep(1.5, 2.5, absf(fmod(z - CIDADE_CENTRO.y + 2000.0, 16.0) - 8.0))
+	return maxf(rx, rz) * _cidade(x, z)
+
+
+## Leito do rio (1 no centro do leito). A vegetação usa isto para não nascer dentro d'água.
+func fator_rio(x: float, z: float) -> float:
+	return _leito(x, z)
 
 
 ## Cria os dados do HTerrain: altura (1 m por pixel) e splatmap com 4 materiais (pesos por canal RGBA).
@@ -112,7 +162,7 @@ func _pesos_material(px: int, py: int, alts: PackedFloat32Array) -> Color:
 	var inclinacao: float = atan(sqrt(gx * gx + gz * gz))
 	var h: float = alts[py * RES + px]
 	var rocha: float = maxf(smoothstep(0.55, 0.9, inclinacao), smoothstep(48.0, 62.0, h))
-	var asfalto: float = _plato(float(px), float(py)) * (1.0 - rocha)
+	var asfalto: float = maxf(_plato(float(px), float(py)), maxf(_rua(float(px), float(py)), _trincheira(float(px), float(py)))) * (1.0 - rocha)
 	var manchas: float = _solo.get_noise_2d(float(px), float(py)) * 0.5 + 0.5
 	var terra: float = smoothstep(0.55, 0.75, manchas) * (1.0 - rocha) * (1.0 - asfalto) * 0.85 \
 		+ _leito(float(px), float(py)) * (1.0 - rocha) * 0.6 * (1.0 - asfalto)

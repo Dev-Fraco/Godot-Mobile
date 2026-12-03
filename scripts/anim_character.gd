@@ -45,6 +45,7 @@ var _yaw_ant := 0.0                 # mira do quadro anterior, para medir o giro
 var _pitch_ant := 0.0
 var _giro_pronto := false           # falso no primeiro quadro: ainda não há giro para medir
 var _pulo_agora := false            # o jogador acabou de pular: a próxima fase no ar começa com o impulso (Jump_Start)
+var _elev_pedida := 0.0             # graus: a mira vertical pedida pela câmera (positivo = para cima), sem limite
 
 
 func _ready() -> void:
@@ -196,7 +197,8 @@ func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: 
 		_pulo_agora = false
 		_state = target
 	# a altura do modelo não é zerada aqui: _encostar_no_chao (em _process) decide quanto ele sobe
-	tree.set("parameters/aim/blend_amount", clampf(aiming, 0.0, 1.0))
+	# deitado não usa a pose de mira de pé: ela levava as mãos para baixo do chão e o modelo inteiro subia (flutuava)
+	tree.set("parameters/aim/blend_amount", 0.0 if prone else clampf(aiming, 0.0, 1.0))
 	# um clipe por vez (sem mistura): parado = pose de espera; andando = andar, trote ou corrida, na escala dos pés
 	var parado := speed < 0.2
 	var pos := 0.0 if parado else (POS_ANDAR if speed < TROCA_TROTE else (POS_TROTE if speed < TROCA_CORRIDA else POS_CORRIDA))
@@ -245,7 +247,7 @@ func _process(delta: float) -> void:
 	# 2) a arma aponta para onde o tronco aponta: a frente do corpo, inclinada pela elevação atual da coluna
 	if _gun_holder != null and model != null:
 		var fwd := model.global_transform.basis.z.normalized()
-		var ang := _torso.elevacao_atual() if _torso != null else 0.0
+		var ang := _elevacao_arma()
 		var dir := fwd * cos(ang) + Vector3.UP * sin(ang)
 		_gun_holder.global_basis = Basis.looking_at(-dir, Vector3.UP) * _passo_arma(dir, delta)
 
@@ -296,8 +298,17 @@ func marcar_pulo() -> void:
 
 ## Elevação do tronco em graus (positivo = olhar para cima). O TorsoPitch limita (-60 a +75) e suaviza.
 func definir_elevacao(graus: float) -> void:
+	_elev_pedida = graus
 	if _torso != null:
 		_torso.definir_elevacao(graus)
+
+
+## Elevação da arma, em radianos. De pé, a arma segue a coluna. Deitado a coluna não se inclina (o TorsoPitch fica
+## desligado), então a arma segue a mira da câmera, com os mesmos limites do tronco: o cano aponta para onde o tiro vai.
+func _elevacao_arma() -> float:
+	if _state == "prone" and _torso != null:
+		return deg_to_rad(clampf(_elev_pedida, _torso.limite_para_baixo_graus, _torso.limite_para_cima_graus))
+	return _torso.elevacao_atual() if _torso != null else 0.0
 
 
 ## Liga ou desliga a inclinação do tronco (desligada em deitado e nocauteado).

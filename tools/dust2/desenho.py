@@ -265,6 +265,17 @@ CELULAS_SUB = [[NOMES.index(nome_sub(c, r)) for c in range(W)] for r in range(H)
 print("nomes de lugares:", len(NOMES) - 1, " células andáveis sem nome:",
       sum(1 for r in range(H) for c in range(W) if passavel[r][c] and CELULAS_SUP[r][c] == 0))
 
+# --- objetivos A e B (as duas bases): a entrada principal de cada base leva a cor do time e o nome da subárea.
+# Só células andáveis; é decoração no chão, sem colisão.
+OBJETIVOS = [("Base A", "Base A · Entrada Principal"), ("Base B", "Base B · Entrada Oeste")]
+MARCAS_ENTRADA = []
+for base, sub in OBJETIVOS:
+    cels = [(c, r) for r in range(H) for c in range(W) if passavel[r][c] and nome_sup(c, r) == sub]
+    if not cels:
+        raise SystemExit("objetivo sem células de entrada: %s" % sub)
+    MARCAS_ENTRADA.append((base, sub, cels))
+print("entradas dos objetivos:", [(base, len(cels)) for base, _, cels in MARCAS_ENTRADA])
+
 # --- saídas
 with open(os.path.join(AQUI, "grade.txt"), "w") as f:
     for row in g:
@@ -303,6 +314,11 @@ linhas += ["const CELULAS_SUB := ["] + ["\t[%s]," % ", ".join(str(v) for v in ro
 linhas += ["const BASES := [Vector3(%.1f, %.1f, %.1f), Vector3(%.1f, %.1f, %.1f)]" % (BASE_A + BASE_B), ""]
 linhas += ["const LUZES := ["] + ["\tVector3(%.1f, %.1f, %.1f)," % p for p in LUZES] + ["]", ""]
 linhas += ["const PLACAS := ["] + ['\t["%s", Vector3(%.1f, %.1f, %.1f)],' % (t, *p) for t, p in PLACAS] + ["]", ""]
+linhas += ["## Objetivos A e B: [time, nome da entrada, células [c, r]] (decoração no chão, sem colisão)."]
+linhas += ["const MARCAS_ENTRADA := ["]
+for base, sub, cels in MARCAS_ENTRADA:
+    linhas += ['\t["%s", "%s", [%s]],' % (base, sub, ", ".join("[%d, %d]" % (c, r) for c, r in cels))]
+linhas += ["]", ""]
 with open(os.path.join(SCRIPTS, "dust2_dados.gd"), "w") as f:
     f.write("\n".join(linhas) + "\n")
 

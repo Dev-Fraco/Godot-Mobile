@@ -189,6 +189,22 @@ func _draw_pontos_radar(c: Vector2, r: float, yaw: float, origem: Vector3, nivel
 				draw_colored_polygon(PackedVector2Array([ponto + Vector2(0, 9), ponto + Vector2(-4, 4), ponto + Vector2(4, 4)]), cor)
 
 
+func _draw_marcas_objetivo(c: Vector2, r: float, yaw: float, origem: Vector3, mapa: Node, font: Font) -> void:
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var escala := r / RadarModel.ALCANCE_M
+	for m in mapa.marcas_radar():
+		var pos: Vector3 = m["pos"]
+		var d := Vector2(pos.x - origem.x, pos.z - origem.z)
+		var v := Vector2(d.dot(right), d.dot(fwd)) * escala
+		var ponto := c + Vector2(v.x, -v.y)
+		var lim := r - 9.0
+		if ponto.distance_to(c) > lim:
+			ponto = c + (ponto - c).normalized() * lim
+		draw_circle(ponto, 9.0, Color(0, 0, 0, 0.6))
+		draw_string(font, ponto + Vector2(-9.0, 5.0), m["letra"], HORIZONTAL_ALIGNMENT_CENTER, 18.0, 14, m["cor"])
+
+
 # ---------- layout (posição, tamanho e opacidade) ----------
 
 func _load_layout() -> void:
@@ -808,6 +824,9 @@ func _draw_minimap(size: Vector2, font: Font) -> void:
 	draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
 	# inimigos só aparecem se vistos ou marcados pela equipe; companheiros sempre (RadarModel)
 	_draw_pontos_radar(c, r, player.cam_rig.yaw, player.global_position, RadarModel.nivel_de(player.global_position))
+	# objetivos A e B: letra na cor do time; fora do alcance, a letra fica na borda e aponta para a base
+	if mapa != null:
+		_draw_marcas_objetivo(c, r, player.cam_rig.yaw, player.global_position, mapa, font)
 	# jogador: ponto e seta da frente
 	draw_circle(c, 4.0, Color.WHITE)
 	draw_line(c, c + Vector2(0, -r * 0.7), Color(1, 0.9, 0.3), 2.0)

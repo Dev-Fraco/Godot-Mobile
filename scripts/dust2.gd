@@ -88,6 +88,7 @@ func _build_field() -> void:
 	_monta_grama()
 	_monta_luzes(mapa)
 	_monta_placas(mapa)
+	_monta_objetivos(mapa)
 	_monta_minimapa()
 	# arsenal dentro da Base A (a estante é o único jeito de escolher armas no mapa)
 	var estante := Prateleira.new()
@@ -203,6 +204,72 @@ func _monta_placas(mapa: Node3D) -> void:
 		t.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		t.position = p[1]
 		mapa.add_child(t)
+
+
+## Identidade dos objetivos A e B (as duas bases): a letra pintada no chão, a entrada principal na cor do time (faixa
+## translúcida no chão) e uma placa com o nome exato da subárea acima da entrada. Só decoração: nada disso tem colisão.
+func _monta_objetivos(mapa: Node3D) -> void:
+	for i in DADOS.MARCAS_ENTRADA.size():
+		var marca: Array = DADOS.MARCAS_ENTRADA[i]
+		var base: String = marca[0]
+		var sub: String = marca[1]
+		var cels: Array = marca[2]
+		var cor: Color = CORES_BASE[base]
+		var letra := base.substr(base.length() - 1, 1)     # "A" ou "B"
+		var letra_no_chao := Label3D.new()
+		letra_no_chao.name = "objetivo_letra_" + letra
+		letra_no_chao.text = letra
+		letra_no_chao.font_size = 200
+		letra_no_chao.pixel_size = 0.01
+		letra_no_chao.outline_size = 16
+		letra_no_chao.rotation_degrees = Vector3(-90.0, 0.0, 0.0)     # deitada no chão, legível de cima
+		letra_no_chao.position = DADOS.BASES[i] + Vector3(0.0, 0.03, 0.0)
+		mapa.add_child(letra_no_chao)
+		var malha := PlaneMesh.new()
+		malha.size = Vector2(TAM, TAM)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = malha
+		mm.instance_count = cels.size()
+		var soma := Vector2.ZERO
+		for k in cels.size():
+			var cel: Array = cels[k]
+			var x := CHAO_ORIGEM.x + TAM * (int(cel[0]) + 0.5)
+			var z := CHAO_ORIGEM.y + TAM * (int(cel[1]) + 0.5)
+			mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(x, 0.02, z)))
+			soma += Vector2(x, z)
+		var faixa := MultiMeshInstance3D.new()
+		faixa.name = "objetivo_entrada_" + letra
+		faixa.multimesh = mm
+		var tinta := StandardMaterial3D.new()
+		tinta.albedo_color = Color(cor.r, cor.g, cor.b, 0.4)
+		tinta.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tinta.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tinta.cull_mode = BaseMaterial3D.CULL_DISABLED
+		faixa.material_override = tinta
+		faixa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mapa.add_child(faixa)
+		var centro := soma / float(cels.size())
+		var partes: PackedStringArray = sub.split(" · ")      # "Base A · Entrada Principal" -> duas linhas
+		var placa := Label3D.new()
+		placa.name = "objetivo_placa_" + letra
+		placa.text = "\n".join(partes)
+		placa.font_size = 44
+		placa.pixel_size = 0.012
+		placa.outline_size = 10
+		placa.modulate = cor
+		placa.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		placa.position = Vector3(centro.x, 3.0, centro.y)
+		mapa.add_child(placa)
+
+
+## Marcas dos objetivos para o minimapa: letra e cor de cada base, com a posição no mundo.
+func marcas_radar() -> Array:
+	var out: Array = []
+	for i in DADOS.MARCAS_ENTRADA.size():
+		var base: String = DADOS.MARCAS_ENTRADA[i][0]
+		out.append({"letra": base.substr(base.length() - 1, 1), "pos": DADOS.BASES[i], "cor": CORES_BASE[base]})
+	return out
 
 
 ## Textura do minimapa: a grade colorida pelas zonas, com as bases pintadas de azul e laranja.

@@ -3,6 +3,7 @@ extends SceneTree
 ## túnel vertical tem chão, rampas nas duas pontas, salas de emboscada e luminárias; as paredes bloqueiam o caminho
 ## para fora do mapa e seguram quem cai de cima; o minimapa e os nomes das áreas funcionam; a grama existe; a pegada
 ## fica marcada; quem cai para fora do mapa volta à Base A, e quem cai sem vida renasce na base mais perto.
+## As bases A e B têm letra no chão, entrada na cor do time e placa com o nome da entrada (sem colisão).
 ## Rodar: godot --headless --path . -s res://tests/dust2_test.gd
 
 var _failed := 0
@@ -123,8 +124,39 @@ func _run() -> void:
 	# luminárias no teto do túnel e placas com o nome das áreas
 	var luzes := mapa_node.find_children("*", "OmniLight3D", true, false).size() if mapa_node != null else -1
 	_check("luminárias do túnel (5)", luzes == D.LUZES.size() and luzes == 5, "n=%d" % luzes)
-	var placas := mapa_node.find_children("*", "Label3D", true, false).size() if mapa_node != null else -1
+	var placas := 0
+	if mapa_node != null:
+		for n in mapa_node.find_children("*", "Label3D", true, false):
+			if not str(n.name).begins_with("objetivo_"):
+				placas += 1
 	_check("placas com o nome das áreas (4)", placas == D.PLACAS.size() and placas == 4, "n=%d" % placas)
+
+	# objetivos A e B: letra deitada no chão, faixa da entrada na cor do time, placa com o nome exato da entrada
+	var objetivos := mapa_node.find_children("objetivo_*", "", true, false)
+	_check("objetivos montados (2 letras, 2 faixas, 2 placas)", objetivos.size() == 6, "n=%d" % objetivos.size())
+	var sem_colisao := 0
+	for n in objetivos:
+		if n is CollisionObject3D or n.find_children("*", "CollisionObject3D", true, false).size() > 0:
+			sem_colisao += 1
+	_check("objetivos sem colisão (decoração)", sem_colisao == 0, "com colisão=%d" % sem_colisao)
+	var letra_a := mapa_node.find_child("objetivo_letra_A", true, false) as Label3D
+	var letra_b := mapa_node.find_child("objetivo_letra_B", true, false) as Label3D
+	_check("letras A e B no chão", letra_a != null and letra_b != null and letra_a.text == "A" and letra_b.text == "B"
+		and absf(letra_a.rotation_degrees.x + 90.0) < 0.1 and absf(letra_b.rotation_degrees.x + 90.0) < 0.1)
+	var faixa_a := mapa_node.find_child("objetivo_entrada_A", true, false) as MultiMeshInstance3D
+	var faixa_b := mapa_node.find_child("objetivo_entrada_B", true, false) as MultiMeshInstance3D
+	var n_a: int = faixa_a.multimesh.instance_count if faixa_a != null else -1
+	var n_b: int = faixa_b.multimesh.instance_count if faixa_b != null else -1
+	_check("entrada da Base A e da Base B pintadas (células da subárea)", n_a == 15 and n_b == 18, "A=%d B=%d" % [n_a, n_b])
+	var placa_a := mapa_node.find_child("objetivo_placa_A", true, false) as Label3D
+	var placa_b := mapa_node.find_child("objetivo_placa_B", true, false) as Label3D
+	_check("placa da entrada com o nome exato da subárea",
+		placa_a != null and placa_a.text == "Base A\nEntrada Principal" and placa_b != null and placa_b.text == "Base B\nEntrada Oeste")
+	# marcas no minimapa: letra e cor de cada base, na ordem das bases
+	var marcas: Array = mapa.marcas_radar()
+	_check("minimapa recebe as letras A e B nas bases",
+		marcas.size() == 2 and marcas[0]["letra"] == "A" and marcas[1]["letra"] == "B"
+		and (marcas[0]["pos"] as Vector3).distance_to(D.BASES[0]) < 0.1)
 
 	# arsenal dentro da Base A
 	var estante := mapa.find_child("Prateleira", false, false) as Node3D

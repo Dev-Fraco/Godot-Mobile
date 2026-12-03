@@ -547,22 +547,32 @@ func _monta_equipes() -> void:
 		add_child(a)
 	for p in INIMIGOS:
 		var d := Dummy.new()
+		d.imortal = false     # adversário: perde vida e cai; reaparece depois de alguns segundos
 		d.position = p
 		add_child(d)
 
 
-## Processamento só perto do jogador: companheiros e inimigos longe param de processar (a posição continua no radar).
+## Processamento só perto do jogador: companheiros longe param de processar (a posição continua no radar).
+## Adversários (alvos) não param: desligar o nó desliga também os corpos de colisão, e o tiro de longe não acertava.
+## Só o boneco articulado (AnimCharacter), que é o caro, para de animar a mais de LOD_M.
 func _ajusta_processamento(jog: Player, delta: float) -> void:
 	_lod_t -= delta
 	if _lod_t > 0.0:
 		return
 	_lod_t = 0.5
-	for g in ["allies", "targets"]:
-		for n in get_tree().get_nodes_in_group(g):
-			var no := n as Node3D
-			if no != null:
-				no.process_mode = Node.PROCESS_MODE_DISABLED if no.global_position.distance_to(jog.global_position) > LOD_M \
-					else Node.PROCESS_MODE_INHERIT
+	for n in get_tree().get_nodes_in_group("allies"):
+		var no := n as Node3D
+		if no != null:
+			no.process_mode = Node.PROCESS_MODE_DISABLED if no.global_position.distance_to(jog.global_position) > LOD_M \
+				else Node.PROCESS_MODE_INHERIT
+	for n in get_tree().get_nodes_in_group("targets"):
+		var alvo := n as Node3D
+		if alvo == null:
+			continue
+		var longe := alvo.global_position.distance_to(jog.global_position) > LOD_M
+		for filho in alvo.get_children():
+			if filho is AnimCharacter:
+				(filho as Node).process_mode = Node.PROCESS_MODE_DISABLED if longe else Node.PROCESS_MODE_INHERIT
 
 
 func _place_pickup(kind: String, level: int, pos: Vector3) -> void:

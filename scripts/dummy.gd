@@ -4,7 +4,9 @@ extends Target
 ## Usa as mesmas caixas de colisão do Target (torso, membros e cabeça); o boneco articulado fica por cima.
 
 
-var _rotulo: Label3D     # distância até o jogador, escrita em cima do bot
+var _rotulo: Label3D     # distância até o jogador (e a vida, se não for imortal), escrita em cima do bot
+## Treino: imortal (a vida volta ao máximo a cada tiro). Adversário da partida: perde vida e cai, depois reaparece.
+var imortal := true
 
 
 func _ready() -> void:
@@ -23,16 +25,23 @@ func _ready() -> void:
 	add_child(AnimCharacter.new())
 
 
-## Distância até o jogador, em metros, sempre em cima do bot.
+## Distância até o jogador, em metros, sempre em cima do bot (e a vida, no adversário).
 func _process(_delta: float) -> void:
 	var jog := get_tree().get_first_node_in_group("jogadores") as Node3D
 	if jog == null or _rotulo == null:
 		return
-	_rotulo.text = "%d m" % roundi(global_position.distance_to(jog.global_position))
+	var texto := "%d m" % roundi(global_position.distance_to(jog.global_position))
+	if not imortal:
+		texto += "  HP %d" % roundi(maxf(hp, 0.0))
+	_rotulo.text = texto
 
 
-## Nunca morre: o dano é aplicado (para o número na tela) e a vida volta ao máximo.
+## Imortal (treino): o dano é aplicado (para o número na tela) e a vida volta ao máximo.
+## Adversário: perde vida como qualquer alvo; com a vida zerada, some e reaparece depois.
 func take_damage(dmg: float) -> void:
+	if not imortal:
+		super.take_damage(dmg)
+		return
 	hits_taken += 1
 	hp = MAX_HP
 	_flash()

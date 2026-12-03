@@ -202,7 +202,7 @@ func _physics_process(delta: float) -> void:
 		target_v = wish.normalized() * inp_dir.length() * speed
 	var no_ar := not is_on_floor()
 	if not no_ar and sprinting:
-		_girar_corrida(target_v, delta)     # corrida no chão: a direção gira, o módulo não zera no meio do giro
+		_girar_corrida(target_v, Vector2(-sin(body_yaw), -cos(body_yaw)), delta)     # corrida no chão: a direção gira, o módulo não zera no meio do giro
 	elif not no_ar:
 		velocity.x = move_toward(velocity.x, target_v.x, ACCEL * delta)
 		velocity.z = move_toward(velocity.z, target_v.z, ACCEL * delta)
@@ -655,7 +655,10 @@ func _girar_corpo(atual: float, alvo: float, delta: float) -> float:
 
 ## Corrida no chão: a direção da velocidade gira aos poucos (CORRIDA_GIRO) e só o módulo vai ao alvo. Antes, cada eixo
 ## andava com ACCEL: um giro de 180° da câmera passava por velocidade zero e o boneco parava de correr.
-func _girar_corrida(alvo_v: Vector3, delta: float) -> void:
+## Parado (ou quase), a corrida começa para onde o corpo está virado (`frente`), não para a câmera: a velocidade e o corpo
+## giram juntos até a câmera. Antes, a velocidade já ia para a câmera enquanto o corpo, a 8 rad/s, ainda olhava para a
+## parede: o boneco corria de costas por ~0,2 s depois de virar.
+func _girar_corrida(alvo_v: Vector3, frente: Vector2, delta: float) -> void:
 	var alvo := Vector2(alvo_v.x, alvo_v.z)
 	var atual := Vector2(velocity.x, velocity.z)
 	if alvo.length_squared() < 0.000001:
@@ -663,7 +666,7 @@ func _girar_corrida(alvo_v: Vector3, delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, ACCEL * delta)
 		return
 	var modulo := move_toward(atual.length(), alvo.length(), ACCEL * delta)
-	var dir := atual.normalized() if atual.length_squared() > 0.0001 else alvo.normalized()
+	var dir := atual.normalized() if atual.length_squared() > 0.0001 else frente.normalized()
 	var passo := clampf(dir.angle_to(alvo.normalized()), -CORRIDA_GIRO * delta, CORRIDA_GIRO * delta)
 	dir = dir.rotated(passo)
 	velocity.x = dir.x * modulo

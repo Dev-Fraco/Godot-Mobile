@@ -214,6 +214,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	elif jump_pending and posture_state == 0:
 		velocity.y = posture.jump_velocity
+		_anim.marcar_pulo()        # a animação começa pelo impulso (Jump_Start); quem cai de uma borda não passa por ele
 		# o pulo vai para onde a câmera (ou o analógico) aponta no clique: a velocidade e o corpo já seguem essa direção
 		# (sem isso, o pulo saía na direção antiga da corrida e o boneco deslizava)
 		if has_dir:

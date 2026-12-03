@@ -62,11 +62,12 @@ func _run() -> void:
 		await process_frame
 	_check("estado agachado", ac._playback.get_current_node() == "crouch", ac._playback.get_current_node())
 
-	# no ar
+	# no ar, pelo pulo: a subida (Jump_Start) toca primeiro
+	ac.marcar_pulo()
 	ac.update(0.0, true, false, 0.0, false)
 	for i in 10:
 		await process_frame
-	_check("estado no ar", ac._playback.get_current_node() == "air", ac._playback.get_current_node())
+	_check("estado no ar (pulo)", ac._playback.get_current_node() == "air", ac._playback.get_current_node())
 
 	# caído
 	ac.update(0.0, false, false, 0.0, true)

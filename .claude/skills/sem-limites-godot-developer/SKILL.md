@@ -51,7 +51,7 @@ Regras:
 ## Animação e personagem
 
 - `AnimCharacter` monta um `AnimationTree` por código: `stand` (blend de velocidade), `crouch`, `air`, `down`, camada de mira com filtro de ossos superiores (`UPPER_BONES`).
-- Clipes vêm de `UAL1_Standard.glb` e o nome `_Loop` é removido pelo importador (`_clip` aceita os dois).
+- Clipes vêm de `assets/animations/UAL1.glb` (Universal Animation Library 1, CC0, sem root motion, mesmo esqueleto do Superhero) e o nome `_Loop` é removido pelo importador (`_clip` aceita os dois).
 - O modelo olha para +Z; o corpo do jogador olha para -Z (rotação Y de PI).
 - Arma na mão: `BoneAttachment3D` em `hand_r`; a arma fica na frente do corpo (`_process`).
 

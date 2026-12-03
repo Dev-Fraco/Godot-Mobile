@@ -7,10 +7,13 @@ extends Node3D
 ##  - camada de mira (Blend2): só a parte de cima do corpo vai para a pose de mirar, com o filtro de ossos.
 
 const MODEL := "res://assets/characters/superhero_male/Superhero_Male_FullBody.gltf"
-const ANIM_LIB := "res://assets/animations/UAL1_Standard.glb"
+const ANIM_LIB := "res://assets/animations/UAL1.glb"   # Universal Animation Library (CC0), versão completa, sem movimento de raiz
 const XFADE := 0.15
-const PRONE_LIFT := 0.275      # na pose de bruços (Swim_Idle) o corpo fica 27 cm abaixo do pé; sobe o modelo para encostar no chão
-const PRONE_FULL_SPEED := 2.5  # rastejar: 1 m/s dá escala 0,4 (melhor valor medido com tests/deslize_test.gd)
+const RITMO_RASTEJAR := 0.28  # m/s que a mão/antebraço apoiado percorre no clipe Crawl_Fwd_Loop (escala 1), medido em tests/ritmo_diag.gd
+const RITMO_CORRIDA := 8.5    # m/s que a ponta do pé apoiado percorre no clipe Sprint_Loop (escala 1), medido em tests/ritmo_diag.gd
+const POS_CORRIDA := 7.0      # posição do clipe de corrida no espaço de mistura
+const TROCA_CORRIDA := 5.5    # m/s: a partir daqui corre (Sprint_Loop); abaixo, trota (Jog_Fwd_Loop)
+const VEL_DEITAR := 1.6       # o Crawl_Enter / Crawl_Exit (2 s) rodam mais depressa: deitar e levantar não podem demorar
 ## Locomoção sem mistura entre clipes: misturar andar e trote faz o pé deslizar (os passos têm fases diferentes).
 ## Cada velocidade toca um clipe só, com a escala que faz o pé ficar parado no chão (medido em tests/deslize_test.gd):
 ## o clipe Walk_Loop percorre 1,0 m/s nos pés e o Jog_Fwd 5,7 m/s. Abaixo de TROCA_TROTE anda; acima, trota.
@@ -41,6 +44,7 @@ var _corrida := 0.0                 # 0 parado ou mirando; 1 correndo sem mirar 
 var _yaw_ant := 0.0                 # mira do quadro anterior, para medir o giro
 var _pitch_ant := 0.0
 var _giro_pronto := false           # falso no primeiro quadro: ainda não há giro para medir
+var _pulo_agora := false            # o jogador acabou de pular: a próxima fase no ar começa com o impulso (Jump_Start)
 
 
 func _ready() -> void:
@@ -92,29 +96,42 @@ func _build_tree() -> void:
 	stand.add_blend_point(_clip("Idle_Loop"), 0.0)
 	stand.add_blend_point(_clip("Walk_Loop"), 1.5)
 	stand.add_blend_point(_clip("Jog_Fwd_Loop"), 4.0)
-	stand.add_blend_point(_clip("Jog_Fwd_Loop"), 7.0)     # corrida: o Jog_Fwd gruda no chão; o Sprint_Loop desliza
+	stand.add_blend_point(_clip("Sprint_Loop"), 7.0)      # corrida: passada de sprint (Universal Animation Library, CC0)
 	var crouch := AnimationNodeBlendSpace1D.new()
 	crouch.add_blend_point(_clip("Crouch_Idle_Loop"), 0.0)
 	crouch.add_blend_point(_clip("Crouch_Fwd_Loop"), 1.5)
 	# andar/correr e agachar passam pelo "ritmo" (escala de tempo): o pé acompanha a velocidade do corpo
 	sm.add_node("stand", _ritmo(stand))
 	sm.add_node("crouch", _ritmo(crouch))
-	sm.add_node("air", _clip("Jump_Loop"))
+	# pulo em três fases: o impulso (Jump_Start) passa sozinho para o loop no ar; ao pousar toca Jump_Land e volta ao andar
+	sm.add_node("air", _clip("Jump_Start"))
+	sm.add_node("air_loop", _clip("Jump_Loop"))
+	sm.add_node("land", _clip("Jump_Land"))
 	sm.add_node("down", _clip("Death01"))
-	# de bruços: Swim_Idle (corpo deitado de bruços, parado no chão, sem o nado); a velocidade controla o ritmo, 0 congela a pose
-	var prone := AnimationNodeBlendTree.new()
-	prone.add_node("anim", _clip("Swim_Idle"))
-	prone.add_node("ritmo", AnimationNodeTimeScale.new())
-	prone.connect_node("ritmo", 0, "anim")
-	prone.connect_node("output", 0, "ritmo")
-	sm.add_node("prone", prone)
-	var names := ["stand", "crouch", "air", "down", "prone"]
+	# de bruços: Crawl_Idle_Loop (deitado de barriga para baixo, parado) e Crawl_Fwd_Loop (rastejando).
+	# Sem elevação do modelo: o ponto mais baixo do corpo fica no chão (medido em tests/poses_medicao.gd)
+	var prone_mistura := AnimationNodeBlendSpace1D.new()
+	prone_mistura.add_blend_point(_clip("Crawl_Idle_Loop"), 0.0)
+	prone_mistura.add_blend_point(_clip("Crawl_Fwd_Loop"), 1.0)
+	sm.add_node("prone", _ritmo(prone_mistura))
+	# deitar e levantar: os clipes de transição da biblioteca (Crawl_Enter / Crawl_Exit) descem e sobem o corpo sem
+	# atravessar o chão; a mistura direta entre a pose em pé e a deitada atravessava (ver tests/chao_pose_test.gd)
+	sm.add_node("prone_enter", _ritmo(_clip("Crawl_Enter")))
+	sm.add_node("prone_exit", _ritmo(_clip("Crawl_Exit")))
+	var names := ["stand", "crouch", "air", "air_loop", "land", "down", "prone", "prone_enter", "prone_exit"]
+	# passagens automáticas (o clipe termina e segue sozinho): impulso -> loop, pouso -> andar, deitar -> de bruços, levantar -> andar
+	var automaticas := {"air": "air_loop", "land": "stand", "prone_enter": "prone", "prone_exit": "stand"}
 	for a in names:
 		for b in names:
-			if a != b:
+			if a != b and automaticas.get(a, "") != b:
 				var t := AnimationNodeStateMachineTransition.new()
 				t.xfade_time = XFADE
 				sm.add_transition(a, b, t)
+	for a in automaticas:
+		var ao_terminar := AnimationNodeStateMachineTransition.new()
+		ao_terminar.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+		ao_terminar.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
+		sm.add_transition(a, automaticas[a], ao_terminar)
 
 	var blend := AnimationNodeBlend2.new()
 	blend.filter_enabled = true
@@ -161,18 +178,29 @@ func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: 
 	elif crouching:
 		target = "crouch"
 	if target != _state:
-		# levantar (sair de bruços) é instantâneo: sem animação de se levantar
-		if _state == "prone" and target != "prone":
-			_playback.start(target)
+		if _state == "prone" and target == "stand":
+			_playback.travel("prone_exit")   # levantar: Crawl_Exit, que volta sozinho ao andar
+		elif _state == "prone" and target != "prone":
+			_playback.start(target)          # caído ou agachado: sem animação de levantar
+		elif target == "prone":
+			_playback.travel("prone_enter")  # deitar: Crawl_Enter, que passa sozinho para o loop de bruços
+		elif _state == "air" and target == "stand":
+			# pousou: parado toca a aterrissagem (Jump_Land); andando ou correndo vai direto para o andar, porque o clipe
+			# de aterrissagem é parado e o pé deslizaria no chão (medido em tests/queda_correndo_test.gd)
+			_playback.travel("land" if speed < 1.0 else "stand")
+		elif target == "air":
+			# pulo: começa com o impulso (Jump_Start); cair de uma borda vai direto para o loop de ar
+			_playback.travel("air" if _pulo_agora else "air_loop")
 		else:
 			_playback.travel(target)
+		_pulo_agora = false
 		_state = target
-	model.position.y = PRONE_LIFT if target == "prone" else 0.0
+	# a altura do modelo não é zerada aqui: _encostar_no_chao (em _process) decide quanto ele sobe
 	tree.set("parameters/aim/blend_amount", clampf(aiming, 0.0, 1.0))
-	# um clipe por vez (sem mistura): parado = pose de espera; andando = andar ou trote, na escala dos pés
+	# um clipe por vez (sem mistura): parado = pose de espera; andando = andar, trote ou corrida, na escala dos pés
 	var parado := speed < 0.2
-	var pos := 0.0 if parado else (POS_ANDAR if speed < TROCA_TROTE else POS_TROTE)
-	var ideal := RITMO_ANDAR if speed < TROCA_TROTE else RITMO_TROTE
+	var pos := 0.0 if parado else (POS_ANDAR if speed < TROCA_TROTE else (POS_TROTE if speed < TROCA_CORRIDA else POS_CORRIDA))
+	var ideal := RITMO_ANDAR if speed < TROCA_TROTE else (RITMO_TROTE if speed < TROCA_CORRIDA else RITMO_CORRIDA)
 	var escala := 1.0 if parado else clampf(speed / ideal, 0.25, 3.0)
 	var escala_agachado := 1.0 if parado else clampf(speed / RITMO_AGACHADO, 0.25, 3.0)
 	if reverso and not parado:
@@ -182,11 +210,15 @@ func update(speed: float, airborne: bool, crouching: bool, aiming: float, down: 
 	tree.set("parameters/sm/crouch/bs/blend_position", pos)
 	tree.set("parameters/sm/stand/ritmo/scale", escala)
 	tree.set("parameters/sm/crouch/ritmo/scale", escala_agachado)
-	tree.set("parameters/sm/prone/ritmo/scale", clampf(speed / PRONE_FULL_SPEED, 0.0, 1.0))
+	# de bruços: parado = Crawl_Idle_Loop; rastejando = Crawl_Fwd_Loop, na escala dos pés
+	tree.set("parameters/sm/prone/bs/blend_position", 0.0 if parado else 1.0)
+	tree.set("parameters/sm/prone/ritmo/scale", 1.0 if parado else clampf(speed / RITMO_RASTEJAR, 0.25, 3.0))
+	tree.set("parameters/sm/prone_enter/ritmo/scale", VEL_DEITAR)
+	tree.set("parameters/sm/prone_exit/ritmo/scale", VEL_DEITAR)
 
 
 ## Envolve um espaço de mistura num nó de escala de tempo ("ritmo").
-func _ritmo(mistura: AnimationNodeBlendSpace1D) -> AnimationNodeBlendTree:
+func _ritmo(mistura: AnimationNode) -> AnimationNodeBlendTree:
 	var arvore := AnimationNodeBlendTree.new()
 	arvore.add_node("bs", mistura)
 	arvore.add_node("ritmo", AnimationNodeTimeScale.new())
@@ -208,6 +240,8 @@ func _process(delta: float) -> void:
 	# 1) a inclinação do tronco, somada por cima da pose que a animação acabou de escrever na física
 	if _torso != null:
 		_torso.aplicar(_skel, delta)
+	# 1b) nenhum osso abaixo do pé: se a pose (aterrissagem, transição) empurrar algum osso para baixo do chão, o modelo sobe
+	_encostar_no_chao(delta)
 	# 2) a arma aponta para onde o tronco aponta: a frente do corpo, inclinada pela elevação atual da coluna
 	if _gun_holder != null and model != null:
 		var fwd := model.global_transform.basis.z.normalized()
@@ -238,6 +272,26 @@ func _passo_arma(dir: Vector3, delta: float) -> Basis:
 ## Coice de um tiro (rad/s de impulso): o cano sobe e balança um pouco de lado. Espingarda manda um impulso maior.
 func recuar(forca: float) -> void:
 	_mola.empurrar(Vector3(-forca, randf_range(-0.3, 0.3) * forca, 0.0))
+
+
+## Sobe o modelo se algum osso ficar abaixo do pé (a origem do personagem, que está no chão). No ar não mexe: pernas
+## esticadas para baixo na fase de voo são normais. Suavizado, para não tremer. Medido em tests/chao_pose_test.gd.
+func _encostar_no_chao(delta: float) -> void:
+	if _skel == null or model == null or _state == "air":
+		return
+	var menor := 1e9
+	for i in _skel.get_bone_count():
+		if _skel.get_bone_name(i) == "root":
+			continue          # o osso raiz fica sempre na origem: não é o corpo
+		menor = minf(menor, (_skel.global_transform * _skel.get_bone_global_pose(i).origin).y)
+	var base := menor - model.position.y             # o ponto mais baixo sem a elevação atual
+	var alvo := maxf(0.0, global_position.y - base)  # quanto o modelo precisa subir para o ponto mais baixo ficar no pé
+	model.position.y = lerpf(model.position.y, alvo, clampf(delta * 20.0, 0.0, 1.0))
+
+
+## O jogador pulou (chamado pelo Player no instante do impulso): a fase no ar começa com o Jump_Start.
+func marcar_pulo() -> void:
+	_pulo_agora = true
 
 
 ## Elevação do tronco em graus (positivo = olhar para cima). O TorsoPitch limita (-60 a +75) e suaviza.

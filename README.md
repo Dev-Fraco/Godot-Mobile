@@ -16,7 +16,7 @@ Feito:
 - Editor do HUD: botão CONFIG (canto superior direito) → EDITAR HUD. Arraste cada controle (inclusive o analógico), ajuste tamanho e opacidade e toque em SALVAR. O layout fica em `user://hud_layout.cfg`.
 
 Pendente (próximas etapas):
-- Personagem: articulado por código (`scripts/humanoid.gd`), feito de caixas e esferas originais. Pernas e tronco/braços em camadas separadas: andar, correr, pular (pernas para trás), agachar, deitar e mira (braços à frente, cano para cima na corrida). Ainda não é um modelo 3D com AnimationTree; a troca por um modelo CC0 com animações fica para quando houver fonte disponível.
+- Personagem: articulado por código (`scripts/humanoid.gd`), feito de caixas e esferas originais. Pernas e tronco/braços em camadas separadas: andar, correr, pular (pernas para trás), agachar, deitar e mira (braços à frente, cano para cima na corrida). O jogador usa o modelo Superhero (CC0) com clipes da Universal Animation Library (CC0) em `AnimationTree` (`scripts/anim_character.gd`).
 - Minimapa, lista de esquadrão e nocaute.
 - Parede de gel curva (hoje é plana).
 

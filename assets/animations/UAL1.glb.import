@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ckkju11e1ytur"
-path="res://.godot/imported/UAL1_Standard.glb-ab194a90b21a61ecb15ec763646cbd14.scn"
+uid="uid://eud7t745m1s2"
+path="res://.godot/imported/UAL1.glb-f98f489364a8e2fc1e0848a767f42fa7.scn"
 
 [deps]
 
-source_file="res://assets/animations/UAL1_Standard.glb"
-dest_files=["res://.godot/imported/UAL1_Standard.glb-ab194a90b21a61ecb15ec763646cbd14.scn"]
+source_file="res://assets/animations/UAL1.glb"
+dest_files=["res://.godot/imported/UAL1.glb-f98f489364a8e2fc1e0848a767f42fa7.scn"]
 
 [params]
 
@@ -38,5 +38,5 @@ materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
 _subresources={}
-gltf/naming_version=1
+gltf/naming_version=2
 gltf/embedded_image_handling=1

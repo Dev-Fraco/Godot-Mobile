@@ -21,7 +21,9 @@ static func aplicar(arvore: SceneTree, origem: Node3D, centro: Vector3, raio: fl
 		var fator: float = (1.0 - dist / raio) * _cobertura(espaco, origem, alvo, centro)
 		if alvo is RigidBody3D:
 			(alvo as RigidBody3D).apply_central_impulse(d.normalized() * forca * fator + Vector3.UP * forca * 0.2 * fator)
-		if alvo.has_method("receber_dano"):
+		if alvo.has_method("receber_dano_de"):
+			alvo.call("receber_dano_de", dano * fator, origem)   # quem explodiu: o drone ou o carro (para o abate)
+		elif alvo.has_method("receber_dano"):
 			alvo.call("receber_dano", dano * fator)
 		atingidos += 1
 	return atingidos

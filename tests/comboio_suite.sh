@@ -25,8 +25,9 @@ TESTES=(
 	comboio_vegetacao_realista_test
 	comboio_fpv_test
 	comboio_trincheira_test
-		comboio_carro_rapido_test
-		comboio_bots_test
+	comboio_carro_rapido_test
+	comboio_bots_test
+	comboio_abate_replay_test
 )
 
 FALHAS=0

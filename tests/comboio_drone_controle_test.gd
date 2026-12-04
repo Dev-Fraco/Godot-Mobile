@@ -111,6 +111,12 @@ func _run() -> void:
 	d.detonar()
 	await _quadros(2)
 	_check("a explosão solta o drone e volta para a visão a pé", jogo.drone == null and jogo.modo != ComboioHud.Modo.DRONE)
+	# o replay da explosão pausa a partida: o próximo drone só sai depois que ele acaba (como no jogo)
+	var espera_replay := 0
+	while jogo.replay.rodando() and espera_replay < 1500:
+		await physics_frame
+		espera_replay += 1
+	_check("o replay da explosão acaba antes do próximo lançamento", not jogo.replay.rodando(), "quadros=%d" % espera_replay)
 	jogo._usar_drone()
 	await _quadros(3)
 	var d2: ComboioDrone = jogo.drone

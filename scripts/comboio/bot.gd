@@ -76,6 +76,7 @@ var _ponto_guarda := Vector2.ZERO    # ponto em volta do carro onde o bot fica d
 var _proteger_t := 0.0
 var _delta := 0.016
 var _rota: ComboioMotoristaBot = null
+var _ultima_origem: Object = null   # quem causou a explosão que está ferindo o bot agora (para o abate do drone)
 
 
 ## Liga o bot ao jogo. Chamar antes de adicionar à cena. A semente define a personalidade e os sorteios.
@@ -524,6 +525,13 @@ func receber_dano(quantidade: float) -> void:
 	take_damage(quantidade)
 
 
+## Dano de explosão com a origem (o drone ou o carro que explodiu). Se a explosão matar, a origem vira a causa da morte.
+func receber_dano_de(quantidade: float, origem: Object) -> void:
+	_ultima_origem = origem
+	take_damage(quantidade)
+	_ultima_origem = null
+
+
 ## Dano de tiro (o jogador acerta o bot pelo corpo, com as hitboxes do Target). Morre quando a vida acaba.
 func take_damage(dmg: float) -> void:
 	if not vivo or dmg <= 0.0:
@@ -546,7 +554,7 @@ func _morrer() -> void:
 	_rota = null
 	_acao = ComboioBotCerebro.Acao.PATRULHAR
 	_caminho = PackedVector2Array()
-	jogo.bot_morreu(self)
+	jogo.bot_morreu(self, _ultima_origem)
 	get_tree().create_timer(RESPAWN_BOT_S).timeout.connect(_renascer)
 
 

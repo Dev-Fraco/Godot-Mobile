@@ -49,6 +49,12 @@ var _avante := false                    # botão FRENTE do drone segurado
 var _houve_explosao := false            # depois de uma explosão, o drone lançado de novo nasce parado
 var _fim_mostrado := false
 var _aviso_t := 0.0
+var replay: ComboioReplay                # replay da explosão do drone: pausa a partida enquanto roda
+var abates_drone := 0                    # bots mortos pela explosão do drone do jogador, nesta partida
+var _abate_label: Label                  # aviso "ABATE" com o nome do bot
+var _abate_t := 0.0
+var _abate_nomes := PackedStringArray()
+var _visivel_jogador_antes := true
 var _col_camada := 0
 var _col_mascara := 0
 ## Bots do time B (o inimigo). Não têm drone: só o jogador lança.
@@ -90,6 +96,8 @@ func _process(delta: float) -> void:
 		# o controle fica na altura da cabeça; a zona de interferência depende de onde o drone está
 		drone.atualizar_radio(_posicao_jogador() + Vector3.UP * 1.5, delta, ComboioVideoFpv.interferencia_em(drone.global_position))
 	_atualizar_video()
+	if drone != null and is_instance_valid(drone):
+		replay.gravar(_quadro_do_replay())   # o voo fica gravado para o replay da explosão
 	if em_carro and modo == ComboioHud.Modo.CAMINHAO:
 		_aplicar_caminhao()
 	# o drone responde na visão dele, esteja o jogador no carro ou a pé
@@ -109,6 +117,10 @@ func _process(delta: float) -> void:
 		_aviso_t -= delta
 		if _aviso_t <= 0.0:
 			aviso.visible = false
+	if _abate_t > 0.0:
+		_abate_t -= delta
+		if _abate_t <= 0.0:
+			_abate_label.visible = false
 
 
 # ---------- entrada (botões do HUD; os testes chamam estas funções direto) ----------
@@ -271,6 +283,21 @@ func _montar_interface() -> void:
 	aviso.add_theme_color_override("font_color", Color(1.0, 0.95, 0.7))
 	aviso.visible = false
 	camada.add_child(aviso)
+	_abate_label = Label.new()
+	_abate_label.set_anchors_preset(Control.PRESET_CENTER)
+	_abate_label.offset_left = -360.0
+	_abate_label.offset_right = 360.0
+	_abate_label.offset_top = -150.0
+	_abate_label.offset_bottom = -30.0
+	_abate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_abate_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_abate_label.add_theme_font_size_override("font_size", 40)
+	_abate_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.25))
+	_abate_label.visible = false
+	camada.add_child(_abate_label)
+	replay = ComboioReplay.new()
+	add_child(replay)
+	replay.concluiu.connect(_depois_do_replay)
 	_trocar_para_a_pe()
 
 
@@ -334,6 +361,7 @@ func _ouvir_tiros() -> void:
 
 ## Explosão de um carro: o time ouve, e quem está dentro do carro do jogador é nocauteado.
 func _carro_explodiu(centro: Vector3, time_do_carro: int) -> void:
+	ComboioFxExplosao.criar(self, centro, ComboioVeiculo.RAIO_EXPLOSAO)
 	equipe_b.ouvir(centro, partida.tempo)
 	if time_do_carro == TIME_A and em_carro:
 		player.take_damage(999.0, "body")
@@ -385,12 +413,46 @@ func dano_no_carro(pos: Vector3, dano: float) -> void:
 
 
 ## Bot morto: larga a peça que carregava (no chão, onde pode ser pega de novo) e solta as reservas e o volante.
-func bot_morreu(bot: ComboioBot) -> void:
+## causa: a explosão que matou. Se for o drone do jogador, é abate. Tiro e explosão de carro não contam.
+func bot_morreu(bot: ComboioBot, causa: Object = null) -> void:
 	partida.largar_peca(bot.id, bot.global_position)
 	equipe_b.liberar(bot.id)
 	if equipe_b.motorista == bot.id:
 		equipe_b.motorista = -1
-	_avisar("Um bot do time B caiu", 2.0)
+	if causa is ComboioDrone:
+		abates_drone += 1
+		_mostrar_abate(str(bot.name).replace("Bot", "Bot "))
+	else:
+		_avisar("Um bot do time B caiu", 2.0)
+
+
+## Mostra "ABATE" com o nome do bot abatido pelo drone. Abates na mesma explosão ficam juntos no mesmo aviso.
+func _mostrar_abate(nome: String) -> void:
+	if _abate_t <= 0.0:
+		_abate_nomes.clear()
+	_abate_nomes.append(nome)
+	_abate_label.text = "ABATE\n%s · pelo drone · abates: %d" % [", ".join(_abate_nomes), abates_drone]
+	_abate_label.visible = true
+	_abate_t = 3.0
+
+
+## O replay acabou: volta a câmera de quem está jogando e mostra o jogador e os bots vivos de novo.
+func _depois_do_replay() -> void:
+	player.visible = _visivel_jogador_antes
+	for b in bots:
+		(b as ComboioBot).visible = (b as ComboioBot).vivo
+	if em_carro:
+		_cam.make_current()
+	else:
+		player.cam_rig.camera.make_current()
+
+
+## Quadro do replay: onde estão o drone, o jogador e cada bot (e se está vivo), agora.
+func _quadro_do_replay() -> Dictionary:
+	var posicoes_bots: Array = []
+	for b in bots:
+		posicoes_bots.append({"pos": (b as ComboioBot).global_position, "vivo": (b as ComboioBot).vivo})
+	return {"t": Time.get_ticks_msec() / 1000.0, "drone": drone.global_position, "jogador": _posicao_jogador(), "bots": posicoes_bots}
 
 
 # ---------- a pé: pegar, instalar, entrar e sair ----------
@@ -587,6 +649,7 @@ func _usar_drone() -> void:
 	drone.global_position = _ponto_de_lancamento()
 	if _houve_explosao:
 		drone.parar_ate_comando()
+	replay.limpar()   # o voo gravado é só deste drone
 	drone.explodiu.connect(_drone_explodiu)
 	drone.vinculo_perdido.connect(_drone_sem_sinal)
 	_abrir_visao_drone()
@@ -692,6 +755,18 @@ func _drone_explodiu(centro: Vector3) -> void:
 	_soltar_drone()
 	_fechar_visao_drone()
 	_avisar("Drone explodiu")
+	# o replay mostra o voo até o ponto e, no fim, a explosão. Sem voo gravado, a explosão aparece na hora.
+	var vivos: Array = []
+	for b in bots:
+		vivos.append((b as ComboioBot).vivo)
+	var visivel_antes := player.visible
+	if replay.tocar(centro, ComboioDrone.RAIO_PADRAO, vivos):
+		_visivel_jogador_antes = visivel_antes
+		player.visible = false
+		for b in bots:
+			(b as ComboioBot).visible = false
+	else:
+		ComboioFxExplosao.criar(self, centro, ComboioDrone.RAIO_PADRAO)
 
 
 func _drone_sem_sinal() -> void:

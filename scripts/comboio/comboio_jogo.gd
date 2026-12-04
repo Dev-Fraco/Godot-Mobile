@@ -21,7 +21,7 @@ const DISTANCIA_ENTRAR := 4.0                    # m, do centro do carro até o 
 const TEMPO_ENTRAR := 0.7                        # s, o personagem anda até a porta e some dentro do carro
 const SAIDA_CARRO := Vector3(1.6, 0.0, 0.4)      # lado de fora da porta do motorista, no referencial do carro
 const LIMITE_PARADO := 1.0                       # m/s: abaixo disso dá para sair do carro
-const BOTOES_A_PE := ["fire", "aim", "sprint", "crouch", "jump", "reload", "prone", "pegar", "instalar", "entrar"]
+const BOTOES_A_PE := ["fire", "aim", "sprint", "crouch", "jump", "reload", "prone", "pegar", "instalar", "entrar", "drone"]
 const COR_TIME := [Color(0.35, 0.75, 1.0), Color(1.0, 0.45, 0.35)]
 # Sinais dos comandos. Medidos no teste comboio_veiculo_test.gd: cada um faz o veículo girar para o lado do analógico.
 const SINAL_VOLANTE := 1.0
@@ -75,14 +75,16 @@ func _process(delta: float) -> void:
 		# o controle fica na altura da cabeça; a zona de interferência depende de onde o drone está
 		drone.atualizar_radio(_posicao_jogador() + Vector3.UP * 1.5, delta, ComboioVideoFpv.interferencia_em(drone.global_position))
 	_atualizar_video()
+	if em_carro and modo == ComboioHud.Modo.CAMINHAO:
+		_aplicar_caminhao()
+	# o drone responde na visão dele, esteja o jogador no carro ou a pé
+	if modo == ComboioHud.Modo.DRONE:
+		_aplicar_drone()
+		_checar_drone()
 	if em_carro:
-		if modo == ComboioHud.Modo.CAMINHAO:
-			_aplicar_caminhao()
-		else:
-			_aplicar_drone()
-			_checar_drone()
 		_atualizar_camera(delta)
 		hud_carro.atualizar_caminhao(_estado_carro())
+	if em_carro or modo == ComboioHud.Modo.DRONE:
 		hud_carro.atualizar_drone(_estado_drone())
 	carros[TIME_B].dirigir(0.0, 0.0, 1.0)     # o carro do time B fica parado, com o freio puxado
 	_atualizar_minimapa()
@@ -103,6 +105,8 @@ func acao_a_pe(id: String) -> void:
 			_instalar()
 		"entrar":
 			_entrar()
+		"drone":
+			_usar_drone()
 
 
 ## Botões do carro: ligar, reparar, drone, detonar, voltar, sair.
@@ -113,7 +117,7 @@ func pressionar_acao(id: String) -> void:
 		"reparar":
 			_tentar_reparo()
 		"drone":
-			_lancar_drone()
+			_usar_drone()
 		"detonar":
 			_detonar()
 		"voltar":
@@ -414,9 +418,14 @@ func _zona_mais_danificada() -> int:
 
 # ---------- drone ----------
 
-func _lancar_drone() -> void:
-	if drone != null:
-		_avisar("O drone já está no ar" if drone.tem_controle() else "O drone está caindo")
+## Botão DRONE, a pé ou no carro. Se o drone já está no ar, abre a visão dele na hora. Se não, decola na hora de onde o
+## jogador está (do suporte, se ele estiver numa trincheira).
+func _usar_drone() -> void:
+	if drone != null and is_instance_valid(drone):
+		if not drone.tem_controle():
+			_avisar("O drone está caindo")
+			return
+		_abrir_visao_drone()
 		return
 	if not partida.lancar_drone(JOGADOR):
 		_avisar("Drone já usado nesta partida")
@@ -424,11 +433,54 @@ func _lancar_drone() -> void:
 	drone = ComboioDrone.new()
 	drone.construir()
 	add_child(drone)
-	drone.global_position = meu_carro().global_position + Vector3(0.0, ALTURA_DRONE, 0.0)
+	drone.global_position = _ponto_de_lancamento()
 	drone.explodiu.connect(_drone_explodiu)
 	drone.vinculo_perdido.connect(_drone_sem_sinal)
-	_trocar_modo(ComboioHud.Modo.DRONE)
+	_abrir_visao_drone()
 	_avisar("Drone no ar · canal 5.8 GHz")
+
+
+## Onde o drone nasce: sobre o carro; sobre o suporte, se o jogador está numa trincheira; ou sobre o jogador.
+func _ponto_de_lancamento() -> Vector3:
+	if em_carro:
+		return meu_carro().global_position + Vector3(0.0, ALTURA_DRONE, 0.0)
+	var t := _trincheira_do_jogador()
+	if t != null:
+		return t.ponto_de_lancamento()
+	return player.global_position + Vector3(0.0, ALTURA_DRONE, 0.0)
+
+
+func _trincheira_do_jogador() -> ComboioTrincheira:
+	if cenario == null or cenario.trincheiras == null:
+		return null
+	for t in cenario.trincheiras.get_children():
+		if t is ComboioTrincheira and (t as ComboioTrincheira).contem(player.global_position):
+			return t
+	return null
+
+
+## Mostra a visão do drone. A pé, o personagem fica parado enquanto o drone voa: some o HUD a pé e aparece o painel do drone.
+func _abrir_visao_drone() -> void:
+	if not em_carro:
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+		hud_pe.visible = false
+		hud_pe.process_mode = Node.PROCESS_MODE_DISABLED
+		hud_carro.process_mode = Node.PROCESS_MODE_INHERIT
+		hud_carro.visible = true
+	_trocar_modo(ComboioHud.Modo.DRONE)
+
+
+## Fecha a visão do drone e volta ao controle do carro ou a pé. O drone, se ainda estiver no ar, segue voando.
+func _fechar_visao_drone() -> void:
+	if em_carro:
+		_trocar_modo(ComboioHud.Modo.CAMINHAO)
+	else:
+		_voltar_a_pe()
+
+
+func _voltar_a_pe() -> void:
+	modo = ComboioHud.Modo.CAMINHAO
+	_trocar_para_a_pe()
 
 
 func _aplicar_drone() -> void:
@@ -442,7 +494,7 @@ func _aplicar_drone() -> void:
 func _checar_drone() -> void:
 	if drone != null and not drone.tem_controle():
 		_avisar("Sem controle: o drone cai")
-		_trocar_modo(ComboioHud.Modo.CAMINHAO)
+		_fechar_visao_drone()
 
 
 func _detonar() -> void:
@@ -454,19 +506,19 @@ func _detonar() -> void:
 func _voltar() -> void:
 	if modo != ComboioHud.Modo.DRONE:
 		return
-	_trocar_modo(ComboioHud.Modo.CAMINHAO)
-	_avisar("Controle no carro" + (" · o drone segue no ar" if drone != null else ""))
+	_fechar_visao_drone()
+	_avisar(("Controle no carro" if em_carro else "Você está a pé") + (" · o drone segue no ar" if drone != null else ""))
 
 
 func _drone_explodiu(_centro: Vector3) -> void:
 	_soltar_drone()
-	_trocar_modo(ComboioHud.Modo.CAMINHAO)
+	_fechar_visao_drone()
 	_avisar("Drone explodiu")
 
 
 func _drone_sem_sinal() -> void:
 	_avisar("Sinal perdido: o drone cai")
-	_trocar_modo(ComboioHud.Modo.CAMINHAO)
+	_fechar_visao_drone()
 
 
 ## Vídeo analógico: aparece no modo drone. Com sinal bom quase não se nota; com sinal fraco entra o chuvisco, e sem

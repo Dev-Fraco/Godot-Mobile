@@ -61,11 +61,12 @@ const BUTTONS := [
 	["freelook", 0.42, 0.92, 0.045, "OLHO"],
 	["estante", 0.30, 0.36, 0.06, "ARSENAL"],
 	# Comboio Fantasma: só aparecem quando a tela do Comboio pede (ver so_botoes)
+	["drone", 0.32, 0.30, 0.055, "DRONE"],
 	["pegar", 0.40, 0.30, 0.055, "PEGAR"],
 	["instalar", 0.48, 0.30, 0.055, "INSTALAR"],
 	["entrar", 0.56, 0.30, 0.055, "ENTRAR"],
 ]
-const BOTOES_DO_COMBIO := ["pegar", "instalar", "entrar"]
+const BOTOES_DO_COMBIO := ["pegar", "instalar", "entrar", "drone"]
 const JOY_X := 0.182
 const JOY_Y := 0.797
 const JOY_R := 0.154

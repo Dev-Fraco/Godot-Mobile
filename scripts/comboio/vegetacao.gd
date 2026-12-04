@@ -27,6 +27,8 @@ var contagem: Dictionary = {}
 var arvores: Array[Node3D] = []
 var triangulos_arvore: Array[int] = []
 
+## centros que a vegetação não ocupa (as trincheiras): raio de 9 m em torno de cada um
+var evitar := PackedVector2Array()
 var _rng := RandomNumberGenerator.new()
 var _arv_t: Array[Transform3D] = []
 var _arv_v: Array[int] = []
@@ -73,6 +75,9 @@ func _area_livre(x: float, z: float, g: ComboioTerrenoGerador) -> bool:
 	if x < 4.0 or z < 4.0 or x > G.TAM - 4.0 or z > G.TAM - 4.0:
 		return false
 	var p := Vector2(x, z)
+	for c in evitar:
+		if p.distance_to(c) < 9.0:
+			return false
 	if p.distance_to(CIDADE) < 46.0:
 		return false
 	if p.distance_to(G.BASE_A) < 48.0 or p.distance_to(G.BASE_B) < 48.0:

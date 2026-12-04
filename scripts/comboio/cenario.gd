@@ -7,6 +7,7 @@ var cidade: ComboioCidade
 var tunel: ComboioTunel
 var vegetacao: ComboioVegetacao
 var estrada: Node3D
+var trincheiras: Node3D
 
 
 func construir(semente: int = 1234, com_colisao: bool = true) -> void:
@@ -22,6 +23,16 @@ func construir(semente: int = 1234, com_colisao: bool = true) -> void:
 	tunel = ComboioTunel.new()
 	tunel.construir()
 	add_child(tunel)
+	# as trincheiras vêm antes da vegetação, que não nasce dentro delas
+	trincheiras = Node3D.new()
+	trincheiras.name = "Trincheiras"
+	add_child(trincheiras)
+	var centros := PackedVector2Array()
+	for loc in ComboioTrincheira.escolher_locais(terreno):
+		var c: Vector2 = loc.centro
+		trincheiras.add_child(ComboioTrincheira.construir(Vector3(c.x, terreno.altura_em(c.x, c.y), c.y), loc.para_onde))
+		centros.append(c)
 	vegetacao = ComboioVegetacao.new()
+	vegetacao.evitar = centros
 	vegetacao.construir(terreno)
 	add_child(vegetacao)

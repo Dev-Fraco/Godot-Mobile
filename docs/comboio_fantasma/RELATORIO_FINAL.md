@@ -10,7 +10,17 @@ Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboi
 
 Data: 2026-12-04. Pedido do usuário: personagens a pé em vez de um caminhão controlado por tela; duas bases com um carro quebrado cada; cinco peças para um carro só; um carro 3D real, grátis e CC0, com suspensão, rodas giratórias e entrada no carro; e uma estrada de asfalto plana até a base.
 
-**Rodada atual: drone com modelo CC0 e vídeo FPV**
+**Rodada atual: botão DRONE a pé e trincheiras com suporte de drone**
+
+- **Botão DRONE a pé.** Aparece no HUD a pé. Um toque lança o drone de cima do personagem (2,5 m) e abre a visão em primeira pessoa no lugar do HUD a pé; o personagem fica parado enquanto o drone voa. VOLTAR devolve o HUD a pé, e o drone segue no ar. DRONE de novo reabre a visão do drone que já voa, sem criar outro: só existe um drone por vez. Código: `comboio_jogo.gd` (`_usar_drone`, `_abrir_visao_drone`, `_fechar_visao_drone`, `_voltar_a_pe`) e o botão `drone` em `hud.gd`.
+- **Trincheiras.** Duas por base, quatro no mapa (`trincheira.gd`, `ComboioTrincheira`; colocadas em `cenario.gd`). Cada uma é um anel de terra de 2 m de altura, com raio interno de 2,2 m e uma abertura de cerca de 1 m virada para a base. No centro, um suporte de 0,8 m de altura, de onde o drone nasce dentro do anel. Os lugares são planos (a borda do anel não varia mais de 0,35 m em relação ao centro), ficam fora do asfalto (com 10 m de folga do eixo), da cidade, do rio e do túnel, e a 14 m uns dos outros. A vegetação não nasce a até 9 m do centro de cada trincheira.
+- **Rádio dentro da trincheira.** O controle sai da altura da cabeça (1,5 m). Com o drone baixo, o anel bloqueia o sinal; ao subir acima da borda, o sinal volta. O teste confere o bloqueio com um raio contra o anel.
+- **Correções feitas durante o trabalho.** (1) A regra de distância da estrada usava o acostamento de 30 m; como a estrada nasce no centro de cada base, ela proibia as bases inteiras. A regra virou "fora do asfalto, com 10 m de folga". (2) As paredes e a plataforma do suporte não tinham colisão: o colisor estava dentro de um nó intermediário, e a física não o via. Agora a forma é filha direta do corpo.
+- **Testes.** `tests/comboio_trincheira_test.gd`: 24/24. Suíte completa: todos os testes passam, inclusive a rede (três processos), e nenhum log tem erro de script. Os sinalizadores de uso infinito e bateria infinita do drone seguem ligados para teste (`lancador_drone.gd`, `drone.gd`).
+- **Capturas (Xvfb, não é aparelho).** Em `scratchpad/capturas_trincheira`: o drone a pé, fora da trincheira; o drone no suporte, dentro dela; e o HUD a pé com o drone no ar.
+- **Não feito / a conferir.** Não testado em aparelho. Na captura do drone dentro da trincheira aparece um volume rosa no canto superior esquerdo, provavelmente parte do personagem; não investigado. Medido só headless e nas capturas.
+
+**Rodada anterior: drone com modelo CC0 e vídeo FPV**
 
 - **Modelo.** Hexacóptero de pulverização de Kayque Rotondo (repositório `kayquer/scitizia-agro-64`, CC0 1.0, `modelos/drone_de_pulverizacao.glb`), em `assets/drones/hexacoptero_cc0/` com `LICENCA.txt`. A malha original é uma peça só; as seis hélices foram separadas em nós `helice_0` a `helice_5` (origem no motor), por ilhas de vértices conectadas. Nenhum triângulo foi criado ou removido (844 no total). Escala 0,2, cerca de 0,6 m de envergadura; o nariz do modelo fica virado para a frente do jogo.
 - **Câmera.** Primeira pessoa, acima do quadro e um pouco atrás das hélices da frente, FOV 80 na vertical. A posição veio da geometria do modelo e foi conferida nas capturas. Pelo teste, as duas hélices da frente caem dentro do quadro em 16:9 e em 2340x1080, na metade de baixo e fora do centro.

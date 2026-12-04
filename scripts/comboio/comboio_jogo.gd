@@ -54,7 +54,7 @@ var _col_mascara := 0
 func _ready() -> void:
 	_montar_luz_e_ceu()
 	cenario = ComboioCenario.new()
-	cenario.construir(SEMENTE, true)
+	cenario.construir(SEMENTE, true, _nivel_graficos())
 	add_child(cenario)
 	partida = ComboioPartida.new()
 	_montar_carros()
@@ -146,6 +146,14 @@ func definir_analogico(id: String, valor: Vector2) -> void:
 
 
 # ---------- montagem ----------
+
+## Nível de gráficos de Configurações (Settings.graficos). Sem Settings (testes soltos), o padrão do aparelho.
+func _nivel_graficos() -> int:
+	var st := get_node_or_null("/root/Settings")
+	if st == null:
+		return ComboioQualidade.nivel_inicial()
+	return int(st.get("graficos"))
+
 
 func _montar_luz_e_ceu() -> void:
 	var sol := DirectionalLight3D.new()

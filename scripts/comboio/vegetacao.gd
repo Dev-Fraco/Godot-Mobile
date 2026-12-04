@@ -48,10 +48,14 @@ var _pedra_t: Array[Transform3D] = []
 var _pedra_c: Array[Color] = []
 var _tora_t: Array[Transform3D] = []
 var _tora_c: Array[Color] = []
+var _modelos_reais := false
 
 
-func construir(terreno: ComboioTerreno, semente: int = 77) -> void:
+## modelos_reais: Médio e Ultra. Pedras e toras não viram esferas e cilindros; ficam só as posições (pedras() e toras()),
+## e o gramado (ComboioGramado) põe rochas e tocos CC0 nelas. O sorteio é o mesmo nos dois casos.
+func construir(terreno: ComboioTerreno, semente: int = 77, modelos_reais: bool = false) -> void:
 	_rng.seed = semente
+	_modelos_reais = modelos_reais
 	var floresta := FastNoiseLite.new()
 	floresta.seed = semente
 	floresta.frequency = 1.0 / 110.0
@@ -62,7 +66,7 @@ func construir(terreno: ComboioTerreno, semente: int = 77) -> void:
 		for iz in n:
 			var x: float = (float(ix) + _rng.randf()) * PASSO
 			var z: float = (float(iz) + _rng.randf()) * PASSO
-			if not _area_livre(x, z, g):
+			if not area_livre(x, z, g):
 				continue
 			var h: float = terreno.altura_em(x, z)
 			var gx: float = terreno.altura_em(x + 1.0, z) - h
@@ -80,7 +84,9 @@ func construir(terreno: ComboioTerreno, semente: int = 77) -> void:
 	_montar()
 
 
-func _area_livre(x: float, z: float, g: ComboioTerrenoGerador) -> bool:
+## Pode nascer vegetação aqui? (borda do mapa, trincheiras, cidade, bases, rio, passagem, acostamento da estrada).
+## Público: o gramado e as rochas usam as mesmas regras.
+func area_livre(x: float, z: float, g: ComboioTerrenoGerador) -> bool:
 	if x < 4.0 or z < 4.0 or x > G.TAM - 4.0 or z > G.TAM - 4.0:
 		return false
 	var p := Vector2(x, z)
@@ -146,9 +152,20 @@ func _montar() -> void:
 	m_tora.radial_segments = 14
 	m_tora.rings = 1
 	_montar_arbustos()
-	_multimesh(m_pedra, _pedra_t, _pedra_c, _material(Color(0.44, 0.42, 0.39), 0.95), "Pedras")
-	_multimesh(m_tora, _tora_t, _tora_c, _material(Color(0.33, 0.23, 0.14), 0.9), "Toras")
+	if not _modelos_reais:
+		_multimesh(m_pedra, _pedra_t, _pedra_c, _material(Color(0.44, 0.42, 0.39), 0.95), "Pedras")
+		_multimesh(m_tora, _tora_t, _tora_c, _material(Color(0.33, 0.23, 0.14), 0.9), "Toras")
 	_montar_arvores()
+
+
+## Posições das pedras e das toras sorteadas. O Baixo as desenha como esferas e cilindros; Médio e Ultra as usam para
+## pôr rochas e tocos CC0 (ComboioGramado).
+func pedras() -> Array[Transform3D]:
+	return _pedra_t
+
+
+func toras() -> Array[Transform3D]:
+	return _tora_t
 
 
 ## Arbustos reais: um MultiMeshInstance3D por modelo, com a malha e o material do próprio arquivo.

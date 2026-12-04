@@ -69,7 +69,8 @@ func _run() -> void:
 	_check("o tronco bloqueia um raio (colisão ativa)", not acerto.is_empty() and acerto.get("collider") == tronco,
 		"acertou=%s" % str(acerto.get("collider", null) != null))
 
-	# qualidade: o nível Baixo esconde parte das árvores, o Ultra mostra todas
+	# qualidade: as árvores são as mesmas em todos os níveis (Baixo é o jogo de antes). Médio e Ultra só trocam o chão,
+	# o gramado e as pedras e toras (ver comboio_graficos_test)
 	ComboioQualidade.aplicar(cen, ComboioQualidade.Nivel.BAIXO, root)
 	var visiveis_baixo := 0
 	for a in veg.arvores:
@@ -82,10 +83,9 @@ func _run() -> void:
 		if a.visible:
 			visiveis_ultra += 1
 	var tri_ultra := ComboioQualidade.triangulos_visiveis(cen)
-	_check("qualidade Baixo mostra menos árvores que o Ultra", visiveis_baixo < visiveis_ultra,
-		"baixo=%d ultra=%d" % [visiveis_baixo, visiveis_ultra])
+	_check("qualidade Baixo mostra todas as árvores, como antes", visiveis_baixo == n, "%d/%d" % [visiveis_baixo, n])
 	_check("qualidade Ultra mostra todas as árvores", visiveis_ultra == n, "%d/%d" % [visiveis_ultra, n])
-	_check("triângulos sobem do Baixo ao Ultra", tri_baixo < tri_ultra, "baixo=%d ultra=%d" % [tri_baixo, tri_ultra])
+	_check("triângulos das árvores iguais no Baixo e no Ultra", tri_baixo == tri_ultra, "baixo=%d ultra=%d" % [tri_baixo, tri_ultra])
 
 	# madeira mais grossa: o tronco e os galhos ficam FATOR_MADEIRA vezes mais largos que no modelo original
 	var v0: int = veg._arv_v[0]

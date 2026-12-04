@@ -120,7 +120,7 @@ func _run() -> void:
 		d_off += 3.0
 	for p in _amostras(7.0, offsets):
 		amostras += 1
-		if veg._area_livre(p.x, p.y, g):
+		if veg.area_livre(p.x, p.y, g):
 			arvores_no_acostamento += 1
 	veg.free()
 	_check("vegetação não nasce no acostamento da estrada", arvores_no_acostamento == 0,

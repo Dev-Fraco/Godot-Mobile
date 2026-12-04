@@ -18,6 +18,7 @@ TESTES=(
 	comboio_drone_controle_test
 	comboio_partida_test
 	comboio_qualidade_test
+	comboio_graficos_test
 	comboio_hud_test
 	comboio_jogo_test
 	player_movimento_test

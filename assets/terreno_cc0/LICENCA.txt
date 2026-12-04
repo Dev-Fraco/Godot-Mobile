@@ -1,0 +1,29 @@
+Terreno, gramado e rochas do Comboio Fantasma (Médio e Ultra)
+
+Origem: Poly Haven (https://polyhaven.com).
+Licença: CC0 (domínio público). A página de licença do Poly Haven diz que todos os assets do site
+(texturas, HDRIs e modelos 3D) são CC0. Conferido em https://polyhaven.com/license.
+
+Texturas de solo (pasta texturas/, em 512 e 1024 px), uma por material do terreno:
+  grama   -> aerial_grass_rock
+  rocha   -> rock_face_03
+  terra   -> brown_mud_02
+  asfalto -> asphalt_02
+Cada uma veio em 1K (diffuse, normal OpenGL, roughness e displacement) e foi empacotada no formato do
+HTerrain: albedo + altura (canal alfa) e normal + rugosidade (canal alfa). Os arquivos de 512 px são a
+redução do 1K com LANCZOS. Conversão para WebP com qualidade 90 e alfa sem perda.
+
+Modelos (pasta modelos/):
+  grama_01_cc0.glb       -> grass_medium_01
+  grama_02_cc0.glb       -> grass_medium_02
+  rocha_07_cc0.glb       -> rock_07
+  rocha_09_cc0.glb       -> rock_09
+  rocha_stone_01_cc0.glb -> stone_01
+  toco_01_cc0.glb        -> tree_stump_01
+
+Alterações nos modelos: versões 1K (gltf). Juntados numa malha só e reduzidos com o modificador
+Decimate (colapso) no Blender: grama 600 e 450 triângulos, rochas 1100, 1100 e 1400, toco 900 (de 24.730,
+7.842, 14.844, 12.416, 53.520 e 41.046). Texturas incorporadas no GLB. Forma e cor originais mantidas.
+O material das folhas (grama) foi trocado de mistura para opaco: as folhas são geometria, sem canal alfa.
+
+Geração: tools/comboio_terreno/empacota_pbr.py (texturas) e tools/comboio_terreno/reduz_modelos.py (modelos).

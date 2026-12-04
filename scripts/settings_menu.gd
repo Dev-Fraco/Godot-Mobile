@@ -27,6 +27,7 @@ const BTN_HUD := [383, 706, 744, 778]
 const BTN_VOLTAR := [786, 706, 1121, 778]
 const PANEL := [365, 105, 1840, 665]
 const PRECISION := ["Padrão (assistência com e sem mira)", "Preciso na mira (sem assistência com mira)", "Controle total (sem assistência)"]
+const NOTA_GRAFICOS := "Baixo: como era. Médio: texturas reais e gramado, sem shader (o mais estável). Ultra: tudo, com chão molhado e sombras (o mais pesado). Vale na próxima partida."
 
 var _canvas: Control
 var _sens_nodes := []
@@ -151,16 +152,39 @@ func _build_painel_outros() -> void:
 	sombras.add_theme_font_size_override("font_size", 24)
 	sombras.button_pressed = _st.shadows_on
 	sombras.toggled.connect(func(on: bool) -> void: _st.shadows_on = on)
-	_place(sombras, PANEL[0] + 60, 260, PANEL[0] + 900, 330)
+	_place(sombras, PANEL[0] + 60, 354, PANEL[0] + 900, 414)
 	sombras.name = "sombras"
 	_panel_nodes.append(sombras)
+
+	# qualidade gráfica do Comboio Fantasma: Baixo, Médio e Ultra (vale na próxima partida)
+	var qualidade := OptionButton.new()
+	for i in ComboioQualidade.NOMES.size():
+		qualidade.add_item(ComboioQualidade.NOMES[i], i)
+	qualidade.select(_st.graficos)
+	qualidade.add_theme_font_size_override("font_size", 24)
+	qualidade.item_selected.connect(func(i: int) -> void:
+		_st.graficos = i
+		_st.save_file())
+	_place(qualidade, PANEL[0] + 60, 210, PANEL[0] + 900, 280)
+	qualidade.name = "qualidade"
+	_panel_nodes.append(qualidade)
+
+	var nota := Label.new()
+	nota.name = "nota_graficos"
+	nota.text = NOTA_GRAFICOS
+	nota.add_theme_font_size_override("font_size", 22)
+	nota.add_theme_color_override("font_color", Color(0.85, 0.85, 0.9))
+	nota.autowrap_mode = TextServer.AUTOWRAP_WORD
+	nota.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(nota, PANEL[0] + 60, 272, PANEL[2] - 60, 342)
+	_panel_nodes.append(nota)
 
 	var shaders := Button.new()
 	shaders.text = "SHADERS E EFEITOS VISUAIS"
 	shaders.add_theme_font_size_override("font_size", 24)
 	shaders.focus_mode = Control.FOCUS_NONE
 	shaders.pressed.connect(_abrir_shaders)
-	_place(shaders, PANEL[0] + 60, 350, PANEL[0] + 900, 420)
+	_place(shaders, PANEL[0] + 60, 430, PANEL[0] + 900, 500)
 	shaders.name = "shaders"
 	_panel_nodes.append(shaders)
 
@@ -223,7 +247,9 @@ func _show_tab(id: String) -> void:
 		shaders.visible = id == "graficos"
 		prec.visible = id == "controles"
 		sombras.visible = id == "graficos"
-		texto.visible = id != "controles" and id != "graficos"
+		(_find_panel("qualidade") as Control).visible = id == "graficos"
+		(_find_panel("nota_graficos") as Control).visible = id == "graficos"
+		texto.visible =id != "controles" and id != "graficos"
 		texto.text = _texto_aba(id)
 		(_find_panel("titulo") as Label).text = titulo
 	var r: Array = TABS[id]

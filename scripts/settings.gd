@@ -32,6 +32,8 @@ const DEFAULTS := {
 
 var sens: Dictionary = {}
 var shadows_on := false
+## Qualidade gráfica do Comboio Fantasma (ComboioQualidade.Nivel: 0 Baixo, 1 Médio, 2 Ultra). Vale na próxima partida.
+var graficos: int = ComboioQualidade.nivel_inicial()
 ## Efeitos visuais (SHADERS E EFEITOS VISUAIS): valores de ShaderCatalog, salvos na seção [shaders].
 var fx: Dictionary = {}
 ## Perfil de desempenho escolhido: BAIXO, EQUILIBRADO ou ALTO (PERSONALIZADO é calculado pelos valores).
@@ -76,6 +78,7 @@ func save_file() -> void:
 		cfg.set_value("sens", k, sens[k])
 	cfg.set_value("sens", "versao", 3)     # 3: barras de 0 a 200; o movimento tem o ganho GANHO_MOVIMENTO
 	cfg.set_value("graphics", "shadows", shadows_on)
+	cfg.set_value("graficos", "nivel", graficos)
 	cfg.set_value("aim", "mode", precision_mode)
 	for k in fx:
 		cfg.set_value("shaders", k, fx[k])
@@ -99,6 +102,7 @@ func load_file() -> void:
 	if versao == 2 and cfg.has_section_key("sens", "general"):
 		sens["general"] = float(sens["general"]) / 2.0
 	shadows_on = cfg.get_value("graphics", "shadows", false)
+	graficos = clampi(int(cfg.get_value("graficos", "nivel", graficos)), 0, ComboioQualidade.NOMES.size() - 1)
 	precision_mode = cfg.get_value("aim", "mode", 0)
 	for k in fx:
 		fx[k] = cfg.get_value("shaders", k, fx[k])

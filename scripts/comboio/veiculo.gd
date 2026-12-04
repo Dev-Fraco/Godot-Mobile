@@ -51,8 +51,25 @@ const ATRITO := 1.1                  # μ entre pneu e asfalto
 const ADERENCIA_LATERAL := 4.0       # 1/s: velocidade lateral que cada roda zera por segundo (limitada pelo atrito)
 const RESISTENCIA_RODA := 20.0       # N·s/m por roda (rolamento), para o carro parar sozinho sem comando
 const ARRASTO := 1.2                 # N·s²/m² (ar), força = ARRASTO × v²
-const FORCA_MOTOR := 1000.0          # N por roda com o acelerador todo (4x4): 4000 N no total
+## N por roda com o acelerador todo (4x4). Era 1000 N (teto de ~18 m/s, 64 km/h). Com 1600 N o teto medido fica perto de
+## 27 m/s (100 km/h): a resistência do ar e de rodagem é que fecha a conta (ver comboio_velocidade_medicao.gd).
+const FORCA_MOTOR := 1600.0
 const FREIO_FORCA := 6000.0          # N no total com o pedal todo, dividido pelas quatro rodas
+## Amortecimento linear do corpo (1/s). O padrão do Godot (0,1) segurava o carro em ~18 m/s com o acelerador todo
+## (medido com comboio_velocidade_medicao.gd); a resistência do carro já vem das forças acima, então aqui fica zero.
+const AMORTECIMENTO_LINEAR := 0.0
+## Auto-desvirar: com o carro de lado ou de cabeça para baixo (eixo Y mais perto do chão que 60°), depois de um tempo ele
+## recebe um torque que o põe de pé. Se ainda não endireitou em DESVIRAR_TEMPO_MAX, é posto de pé direto (sem física).
+const VIRADO_LIMITE := 0.5           # cosseno de 60°: abaixo disso o carro está tombado
+const TEMPO_ATE_DESVIRAR := 0.8      # s tombado antes de começar a desvirar (não reage a um quique)
+const DESVIRAR_K := 5.0              # torque por radiano de tombamento, em massas do carro (× mass)
+const DESVIRAR_D := 3.0              # amortecimento do giro enquanto desvira, em massas do carro (× mass): sem ele o carro passa do ponto
+const DESVIRAR_TEMPO_MAX := 3.0      # s de torque antes de pôr o carro de pé direto
+## Um binário puro não tira o carro do chão: apoiado na face do teto, o chão absorve o binário (medido). Por isso, nos
+## primeiros DESVIRAR_ELEVAR_TEMPO segundos o carro recebe uma força para cima de DESVIRAR_ELEVACAO vezes o peso, e o
+## torque gira o carro no ar.
+const DESVIRAR_ELEVACAO := 1.6
+const DESVIRAR_ELEVAR_TEMPO := 0.6   # s
 const VOLANTE_LIMITE := 0.5          # rad, esterço máximo das rodas da frente
 const VOLANTE_VEL := 2.0             # rad/s
 const TEMPO_IGNICAO := 1.5
@@ -89,10 +106,14 @@ var _volante_atual := 0.0
 var _tempo_ignicao := 0.0
 var _vel_anterior := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
+var _virado_t := 0.0                 # s seguidos tombado (o auto-desvirar começa depois de TEMPO_ATE_DESVIRAR)
+var _desvirar_t := 0.0               # s em que o torque de desvirar está agindo
+var desvirou_direto := 0             # quantas vezes o carro foi posto de pé sem física (teste e diagnóstico)
 
 
 func construir() -> void:
 	mass = MASSA
+	linear_damp = AMORTECIMENTO_LINEAR
 	# sem isso o corpo adormece quando para e passa a ignorar o acelerador
 	can_sleep = false
 	# centro de massa baixo, na altura do eixo das rodas. Por padrão o Godot põe o centro de massa no centro da caixa
@@ -151,6 +172,7 @@ func _physics_process(delta: float) -> void:
 			estado = Estado.LIGADO
 	var motor := _acelerador * FORCA_MOTOR if estado == Estado.LIGADO else 0.0
 	_aplicar_rodas(delta, motor)
+	_cuidar_virado(delta)
 	var horizontal := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
 	apply_central_force(-horizontal * horizontal.length() * ARRASTO)
 	var dv: Vector3 = linear_velocity - _vel_anterior
@@ -213,6 +235,65 @@ func _aplicar_rodas(delta: float, motor: float) -> void:
 		var no: Node3D = r.no
 		var rot := Basis(Vector3.UP, esterco) * Basis(Vector3.RIGHT, r.giro) * (r.base as Basis)
 		no.transform = Transform3D(rot.scaled_local(Vector3.ONE * ESCALA_MODELO), (r.fixacao as Vector3) - Vector3.UP * centro)
+
+
+## Auto-desvirar. Tombado (eixo Y abaixo de 60° da vertical) por TEMPO_ATE_DESVIRAR segundos, aplica um torque que gira o
+## carro de volta para cima, em torno do eixo que leva o topo do carro até o céu. Passado DESVIRAR_TEMPO_MAX sem
+## endireitar, é posto de pé direto, mantendo o rumo e a posição (sem empurrão nem velocidade).
+func _cuidar_virado(delta: float) -> void:
+	if estado == Estado.DESTRUIDO:
+		return
+	var topo := global_transform.basis.y
+	if topo.y >= VIRADO_LIMITE:
+		_virado_t = 0.0
+		_desvirar_t = 0.0
+		return
+	_virado_t += delta
+	if _virado_t < TEMPO_ATE_DESVIRAR:
+		return
+	_desvirar_t += delta
+	if _desvirar_t > DESVIRAR_TEMPO_MAX:
+		_por_de_pe()
+		return
+	var eixo := topo.cross(Vector3.UP)
+	if eixo.length_squared() < 0.0001:
+		eixo = Vector3.RIGHT   # exatamente de cabeça para baixo: qualquer eixo horizontal serve
+	eixo = eixo.normalized()
+	if _desvirar_t < DESVIRAR_ELEVAR_TEMPO:
+		var g := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+		apply_central_force(Vector3.UP * (DESVIRAR_ELEVACAO * mass * g))
+	var angulo := topo.angle_to(Vector3.UP)
+	apply_torque(eixo * (angulo * DESVIRAR_K * mass) - angular_velocity * (DESVIRAR_D * mass))
+
+
+## Põe o carro de pé no mesmo rumo e no mesmo ponto (um pouco acima), sem velocidade.
+func _por_de_pe() -> void:
+	var frente := global_transform.basis.z
+	frente.y = 0.0
+	if frente.length_squared() < 0.0001:
+		frente = Vector3.FORWARD
+	# Basis.looking_at aponta -Z; a frente do carro é +Z, então o alvo é o oposto
+	var base := Basis.looking_at(-frente.normalized(), Vector3.UP)
+	global_transform = Transform3D(base, global_position + Vector3.UP * 1.0)
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	_virado_t = 0.0
+	_desvirar_t = 0.0
+	desvirou_direto += 1
+
+
+## Zona de dano pela direção, no referencial do carro, de onde veio a pancada ou o tiro (do centro para o ponto de impacto).
+## O lado +X é o esquerdo do carro (ver PORTA_MOTORISTA).
+func zona_do_local(local: Vector3) -> int:
+	if absf(local.x) > absf(local.z):
+		return Zona.ESQUERDA if local.x > 0.0 else Zona.DIREITA
+	return Zona.FRENTE if local.z > 0.0 else Zona.TRASEIRA
+
+
+## Dano de um tiro num ponto do mundo: a zona mais perto de onde a bala acertou. Usado pelos tiros dos bots no carro.
+func receber_tiro(ponto: Vector3, dano: float) -> void:
+	var local: Vector3 = global_transform.basis.inverse() * (ponto - global_position)
+	aplicar_dano(zona_do_local(local), dano)
 
 
 ## Comando do jogador (ou da IA): acelerador e volante de -1 a 1, freio de 0 a 1.
@@ -354,12 +435,7 @@ func _ejetar(nome: String) -> void:
 func _impacto(dv: Vector3) -> void:
 	# a batida vem do lado oposto ao empurrão. O lado +X é o esquerdo do carro (ver PORTA_MOTORISTA)
 	var local: Vector3 = global_transform.basis.inverse() * (-dv.normalized())
-	var zona: int
-	if absf(local.x) > absf(local.z):
-		zona = Zona.ESQUERDA if local.x > 0.0 else Zona.DIREITA
-	else:
-		zona = Zona.FRENTE if local.z > 0.0 else Zona.TRASEIRA
-	aplicar_dano(zona, (dv.length() - LIMIAR_IMPACTO) * FATOR_IMPACTO)
+	aplicar_dano(zona_do_local(local), (dv.length() - LIMIAR_IMPACTO) * FATOR_IMPACTO)
 
 
 func _interromper() -> void:

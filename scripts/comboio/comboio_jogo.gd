@@ -12,6 +12,8 @@ const JOGADOR := 0
 const TIME_A := 0
 const TIME_B := 1
 const MARCADOR_TIME_B := 1
+const N_BOTS_B := 4                              # bots do time B (o inimigo); o time A é só o jogador
+const ID_BOT_BASE := 10                          # ids dos bots: 10, 11, 12, 13
 const ALTURA_DRONE := 2.5
 ## O cenário não tem ciclo de dia e noite: 1 = dia. Abaixo de ComboioVideoFpv.LUZ_ESCURO o vídeo do drone vai a P&B.
 const LUZ_CENARIO := 1.0
@@ -49,6 +51,11 @@ var _fim_mostrado := false
 var _aviso_t := 0.0
 var _col_camada := 0
 var _col_mascara := 0
+## Bots do time B (o inimigo). Não têm drone: só o jogador lança.
+var bots: Array = []                     # ComboioBot
+var equipe_b := ComboioEquipeBots.new()  # memória compartilhada do time B (avistamentos, sons, peças reservadas)
+var navegacao := ComboioNavegacaoPe.new()
+var _tiros_vistos := 0                   # tiros do jogador já ouvidos pelos bots
 
 
 func _ready() -> void:
@@ -64,15 +71,21 @@ func _ready() -> void:
 	partida.entrar(MARCADOR_TIME_B, TIME_B)
 	partida.atualizar_posicao(JOGADOR, _posicao_jogador())
 	partida.atualizar_posicao(MARCADOR_TIME_B, _base_do_time_b())
+	_montar_bots()
 	partida.iniciar(carros[TIME_A], carros[TIME_B])
 	_montar_interface()
 
 
 func _process(delta: float) -> void:
+	if not navegacao.pronta():
+		navegacao.construir_passo(700)   # a grade dos bots é montada em partes, para não travar o quadro
 	if partida.fase == ComboioPartida.Fase.ENCERRADA:
 		_mostrar_fim()
 	partida.atualizar_posicao(JOGADOR, _posicao_jogador())
 	partida.avancar(delta)
+	_ouvir_tiros()
+	_checar_nocaute()
+	_escolher_motorista_b()
 	if drone != null and is_instance_valid(drone):
 		# o controle fica na altura da cabeça; a zona de interferência depende de onde o drone está
 		drone.atualizar_radio(_posicao_jogador() + Vector3.UP * 1.5, delta, ComboioVideoFpv.interferencia_em(drone.global_position))
@@ -88,7 +101,9 @@ func _process(delta: float) -> void:
 		hud_carro.atualizar_caminhao(_estado_carro())
 	if em_carro or modo == ComboioHud.Modo.DRONE:
 		hud_carro.atualizar_drone(_estado_drone())
-	carros[TIME_B].dirigir(0.0, 0.0, 1.0)     # o carro do time B fica parado, com o freio puxado
+	# o carro do time B fica parado, com o freio puxado, até um bot entrar nele para dirigir
+	if not _bot_esta_dirigindo():
+		carros[TIME_B].dirigir(0.0, 0.0, 1.0)
 	_atualizar_minimapa()
 	if _aviso_t > 0.0:
 		_aviso_t -= delta
@@ -181,6 +196,7 @@ func _montar_carros() -> void:
 		c.position = Vector3(origem.x, cenario.terreno.altura_em(origem.x, origem.y) + 0.6, origem.y)
 		add_child(c)
 		carros.append(c)
+		c.explodiu.connect(_carro_explodiu.bind(time))
 		if time != TIME_A:
 			c.add_to_group(&"oponentes")   # o drone pode marcar o carro do time adversário
 
@@ -202,6 +218,8 @@ func _montar_jogador() -> void:
 	player = PLAYER_SCENE.instantiate() as Player
 	add_child(player)
 	player.global_position = _ponto_ao_lado_do_carro(carros[TIME_A], Vector3(-3.0, 0.0, 0.0))
+	# nocauteado, o jogador reaparece na própria base (sem isso, ele voltaria ao ponto de partida do mapa de treino)
+	player.renascimentos = [_ponto_da_base(TIME_A)]
 	_col_camada = player.collision_layer
 	_col_mascara = player.collision_mask
 	player.cam_rig.camera.make_current()
@@ -259,6 +277,120 @@ func _montar_interface() -> void:
 func _botao_a_pe(id: String, down: bool) -> void:
 	if down:
 		acao_a_pe(id)
+
+
+# ---------- bots do time B ----------
+
+## Monta os bots do time B na base B. Entram na partida como os jogadores (mesmas regras de peça, carro e alcance), mas
+## não têm drone. A grade de caminhos a pé é montada depois, ignorando carros e peças, que se mexem.
+func _montar_bots() -> void:
+	var base_b: Vector2 = ComboioPartida.base_do_time(TIME_B)
+	for i in N_BOTS_B:
+		var b := ComboioBot.new()
+		var id := ID_BOT_BASE + i
+		var ponto := base_b + Vector2(-4.0 + 3.0 * float(i), -3.0 - 2.0 * float(i % 2))
+		b.name = "Bot%d" % (i + 1)
+		b.configurar(self, id, TIME_B, ponto, SEMENTE + 101 * (i + 1))
+		b.position = Vector3(ponto.x, cenario.terreno.altura_em(ponto.x, ponto.y), ponto.y)
+		add_child(b)
+		b.add_to_group(&"oponentes")   # o drone marca o bot como marca um carro inimigo
+		partida.entrar(id, TIME_B, true)
+		partida.atualizar_posicao(id, b.global_position)
+		bots.append(b)
+	var excluir: Array[RID] = []
+	for c in carros:
+		excluir.append((c as CollisionObject3D).get_rid())
+	for p in pecas:
+		excluir.append((p as CollisionObject3D).get_rid())
+	navegacao.iniciar(cenario.terreno.gerador, get_world_3d().direct_space_state, excluir)
+
+
+## Ponto de uma base, no chão e um pouco acima (para renascer).
+func _ponto_da_base(time: int) -> Vector3:
+	var b: Vector2 = ComboioPartida.base_do_time(time)
+	return Vector3(b.x, cenario.terreno.altura_em(b.x, b.y) + 1.0, b.y)
+
+
+## Com as cinco peças e o carro desligado, o motorista do time B é o bot livre mais perto do carro.
+func _escolher_motorista_b() -> void:
+	var carro := carros[TIME_B] as ComboioVeiculo
+	if carro.pecas.size() >= ComboioVeiculo.PECAS_OBRIGATORIAS.size() and carro.estado == ComboioVeiculo.Estado.DESLIGADO:
+		equipe_b.escolher_motorista(bots, carro.global_position)
+
+
+func _bot_esta_dirigindo() -> bool:
+	for b in bots:
+		if (b as ComboioBot).no_carro:
+			return true
+	return false
+
+
+## O time B ouve os tiros do jogador: fica sabendo onde ele atirou (vale para quem estiver a até 45 m).
+func _ouvir_tiros() -> void:
+	if player.shots_fired != _tiros_vistos:
+		_tiros_vistos = player.shots_fired
+		equipe_b.ouvir(player.global_position, partida.tempo)
+
+
+## Explosão de um carro: o time ouve, e quem está dentro do carro do jogador é nocauteado.
+func _carro_explodiu(centro: Vector3, time_do_carro: int) -> void:
+	equipe_b.ouvir(centro, partida.tempo)
+	if time_do_carro == TIME_A and em_carro:
+		player.take_damage(999.0, "body")
+
+
+## Jogador nocauteado dentro do carro: o carro para e ele fica caído do lado de fora (não dá para dirigir sem vida).
+func _checar_nocaute() -> void:
+	if not (player.knocked and em_carro):
+		return
+	var carro := meu_carro()
+	carro.dirigir(0.0, 0.0, 1.0)
+	var fora := carro.to_global(SAIDA_CARRO)
+	player.global_position = Vector3(fora.x, cenario.terreno.altura_em(fora.x, fora.z) + 1.0, fora.z)
+	_trocar_para_a_pe()
+	_avisar("Você foi nocauteado")
+
+
+## Alvo dos bots: o jogador, a pé ou dentro do carro (aí o alvo é o carro).
+func alvo_no() -> Node3D:
+	return meu_carro() if em_carro else player
+
+
+func alvo_torso() -> Vector3:
+	if em_carro:
+		return meu_carro().global_position + Vector3(0.0, 0.9, 0.0)
+	return player.global_position + Vector3(0.0, 1.2, 0.0)
+
+
+func alvo_ativo() -> bool:
+	return not player.knocked and not entrando
+
+
+func alvo_esta_no_carro() -> bool:
+	return em_carro
+
+
+## Tiro de bot que acerta o jogador a pé: pelo dano e pela região (cabeça ou corpo), com capacete e colete do jogador.
+func dano_no_jogador(dano: float, regiao: String) -> void:
+	if dano <= 0.0 or player.knocked:
+		return
+	player.take_damage(dano, regiao)
+	_avisar("Bot acertou você: -%d" % roundi(dano), 1.5)
+
+
+## Tiro de bot que acerta o carro do jogador: a zona mais perto do impacto perde vida, e o motorista sente parte do dano.
+func dano_no_carro(pos: Vector3, dano: float) -> void:
+	meu_carro().receber_tiro(pos, dano)
+	dano_no_jogador(dano * 0.3, "body")
+
+
+## Bot morto: larga a peça que carregava (no chão, onde pode ser pega de novo) e solta as reservas e o volante.
+func bot_morreu(bot: ComboioBot) -> void:
+	partida.largar_peca(bot.id, bot.global_position)
+	equipe_b.liberar(bot.id)
+	if equipe_b.motorista == bot.id:
+		equipe_b.motorista = -1
+	_avisar("Um bot do time B caiu", 2.0)
 
 
 # ---------- a pé: pegar, instalar, entrar e sair ----------
@@ -554,7 +686,8 @@ func _voltar() -> void:
 	_avisar(("Controle no carro" if em_carro else "Você está a pé") + (" · o drone segue no ar" if drone != null else ""))
 
 
-func _drone_explodiu(_centro: Vector3) -> void:
+func _drone_explodiu(centro: Vector3) -> void:
+	equipe_b.ouvir(centro, partida.tempo)
 	_houve_explosao = true
 	_soltar_drone()
 	_fechar_visao_drone()

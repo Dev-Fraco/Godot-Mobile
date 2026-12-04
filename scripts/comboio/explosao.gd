@@ -28,7 +28,7 @@ static func aplicar(arvore: SceneTree, origem: Node3D, centro: Vector3, raio: fl
 
 
 ## 1.0 se a linha do centro até o alvo está livre; FATOR_COBERTURA se um corpo sólido que não é alvo a bloqueia.
-## Outros alvos do grupo não contam como cobertura; a linha passa por cima deles.
+## Outros alvos do grupo não contam como cobertura, nem as hitboxes do próprio alvo: a linha passa por cima deles.
 static func _cobertura(espaco: PhysicsDirectSpaceState3D, origem: Node3D, alvo: Node3D, centro: Vector3) -> float:
 	var excluir: Array[RID] = []
 	if origem is CollisionObject3D:
@@ -43,7 +43,7 @@ static func _cobertura(espaco: PhysicsDirectSpaceState3D, origem: Node3D, alvo: 
 		if acerto.is_empty():
 			return 1.0
 		var corpo: Object = acerto["collider"]
-		if corpo is Node and (corpo as Node).is_in_group(&"alvo_explosao"):
+		if corpo is Node and ((corpo as Node).is_in_group(&"alvo_explosao") or alvo.is_ancestor_of(corpo as Node)):
 			excluir.append(acerto["rid"])
 			continue
 		return FATOR_COBERTURA

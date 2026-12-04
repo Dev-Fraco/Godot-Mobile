@@ -30,6 +30,7 @@ var time_do_carro := -1                 # time cujo carro recebeu a primeira pe�
 var _times := {}                        # jogador -> time
 var _posicoes := {}                     # jogador -> posição no mundo, informada pelo servidor
 var _carregando := {}                   # jogador -> peça que está carregando
+var _bots := {}                         # jogador -> true se é bot (o bot pega peça e dirige, mas nunca tem drone)
 var _ligou := -1                        # time cujo carro foi ligado
 
 
@@ -43,17 +44,39 @@ static func base_inimiga(time: int) -> Vector2:
 	return base_do_time(1 - time)
 
 
-func entrar(jogador: int, time: int) -> bool:
+## Entra um jogador no time. Bot (bot = true) joga com as mesmas regras de peça, alcance e carro, mas não tem drone.
+func entrar(jogador: int, time: int, bot: bool = false) -> bool:
 	if fase != Fase.ESPERA or time < 0 or time >= TIMES or _times.has(jogador):
 		return false
 	if _contar(time) >= MAX_POR_TIME:
 		return false
 	_times[jogador] = time
+	_bots[jogador] = bot
 	return true
 
 
 func time_de(jogador: int) -> int:
 	return _times.get(jogador, -1)
+
+
+## Verdadeiro se o jogador é um bot (controlado pelo jogo, não por uma pessoa).
+func eh_bot(jogador: int) -> bool:
+	return _bots.get(jogador, false)
+
+
+## Bot morto ou nocauteado larga a peça que carrega: a peça volta ao chão, na posição dada, e pode ser pega de novo.
+## Retorna false se não carregava nada.
+func largar_peca(jogador: int, pos: Vector3) -> bool:
+	if not _carregando.has(jogador):
+		return false
+	var peca: ComboioPeca = _carregando[jogador]
+	_carregando.erase(jogador)
+	if is_instance_valid(peca):
+		peca.global_position = pos + Vector3(0.0, 0.5, 0.0)
+		peca.visible = true
+		peca.freeze = false
+		pecas_soltas.append(peca)
+	return true
 
 
 ## Nome da peça que o jogador carrega agora, ou "" se não carrega nenhuma. Só para mostrar na interface.
@@ -140,8 +163,10 @@ func ligar(jogador: int) -> bool:
 	return true
 
 
-## Um drone por jogador por partida. Retorna false se o jogador já usou o seu.
+## Um drone por jogador por partida. Retorna false se o jogador já usou o seu. Bot nunca tem drone: só o jogador humano.
 func lancar_drone(jogador: int) -> bool:
+	if eh_bot(jogador):
+		return false
 	return fase == Fase.EM_JOGO and _times.has(jogador) and drones.registrar_uso(jogador)
 
 

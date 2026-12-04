@@ -28,7 +28,7 @@ static func aplicar(cen: ComboioCenario, nivel: int, viewport: Viewport) -> void
 	var arvores := cen.vegetacao.arvores
 	var mostrar := ceili(arvores.size() * FRACAO_VEGETACAO[i])
 	for k in arvores.size():
-		arvores[k].visible = k < mostrar
+		arvores[k].visible = k < mostrar and not arvores[k].has_meta("caida")
 		(arvores[k].get_node("Modelo") as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
 			if SOMBRAS[i] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if viewport != null:

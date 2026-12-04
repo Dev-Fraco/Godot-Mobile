@@ -1,0 +1,8 @@
+Arbustos (arquivos shrub_02_cc0.glb, shrub_03_cc0.glb e wild_rooibos_bush_cc0.glb)
+
+Origem: Poly Haven (https://polyhaven.com), modelos "Shrub 02", "Shrub 03" e "Wild Rooibos Bush".
+Licença: CC0 (domínio público). O Poly Haven publica seus assets sob CC0; a API deles não retorna
+o campo de licença, então essa classificação segue a política publicada no site (conferir no site).
+
+Alterações: juntados numa malha só e reduzidos a 1500 triângulos cada (Blender, modificador Decimate,
+colapso), com as texturas incorporadas no GLB. A forma e a textura originais foram mantidas.

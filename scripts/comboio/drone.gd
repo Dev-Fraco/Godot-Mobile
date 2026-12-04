@@ -16,8 +16,8 @@ const VIDA_VINCULO := 30.0
 const BATERIA_INFINITA_PADRAO := true
 ## Enlace de vídeo 5.8 GHz: sinal cheio até SINAL_BOM_M do controle, zero a partir de SINAL_LIMITE_M. Atrás de terreno ou
 ## prédio o sinal cai a FATOR_OBSTRUIDO. Sem sinal por TEMPO_SEM_SINAL_QUEDA segundos, o drone perde o controle e cai.
-const SINAL_BOM_M := 120.0
-const SINAL_LIMITE_M := 320.0
+const SINAL_BOM_M := 200.0
+const SINAL_LIMITE_M := 400.0
 const FATOR_OBSTRUIDO := 0.35
 const TEMPO_SEM_SINAL_QUEDA := 3.0
 const VELOC_GIRO := 4.0            # rad/s com o comando de giro no máximo

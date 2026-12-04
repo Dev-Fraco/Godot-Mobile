@@ -10,7 +10,18 @@ Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboi
 
 Data: 2026-12-04. Pedido do usuário: personagens a pé em vez de um caminhão controlado por tela; duas bases com um carro quebrado cada; cinco peças para um carro só; um carro 3D real, grátis e CC0, com suspensão, rodas giratórias e entrada no carro; e uma estrada de asfalto plana até a base.
 
-**Rodada atual: botão DRONE a pé e trincheiras com suporte de drone**
+**Rodada atual: alcance do drone, árvores que abrem caminho, arbustos reais e madeira mais grossa**
+
+- **Alcance do drone.** O sinal ficou cheio até 200 m (antes, até 120 m) e vai a zero em 400 m (antes, 320 m). O vídeo usa o mesmo limite (`video_fpv.gd`, `DISTANCIA_LIMITE`). Obstrução e zona de interferência continuam valendo. `comboio_fpv_test`: 200 m com sinal cheio, 300 m com metade, 400 m sem sinal.
+- **Árvores que abrem caminho.** Cada árvore tem uma área de toque no tronco (`vegetacao.gd`, `_ao_tocar`, `derrubar`). Quando o personagem ou o carro encosta, a árvore tomba para longe de quem encostou (0,8 s) e some depois de 1,2 s; o tronco deixa de bloquear. O drone e as peças não derrubam. A área só enxerga a camada do personagem (2) e a do carro (1); sem a camada 2 na máscara, o toque não funcionava, e o teste de física pegou isso. A qualidade gráfica não faz a árvore caída reaparecer (`qualidade.gd`).
+- **Arbustos reais.** As esferas de arbusto saíram. Entraram três modelos CC0 do Poly Haven (Shrub 02, Shrub 03 e Wild Rooibos Bush), reduzidos no Blender a 1500 triângulos cada e juntados numa malha só, em `assets/vegetacao/arbustos_cc0/` (licença em `LICENCA.txt`). Continuam sem colisão, como antes. No mapa de teste são 404 arbustos.
+- **Madeira mais grossa.** Tronco e galhos ficam 1,5 vez mais largos em XZ (`FATOR_MADEIRA`), numa malha gerada uma vez por variante; folhas e galhos finos não mudam. A colisão do tronco foi de 0,16 m para 0,24 m de raio. Teste: a razão entre o raio da madeira nova e o da original é 1,5.
+- **Números.** 254 árvores (antes 227: o sorteio mudou porque agora cada arbusto puxa um sorteio a mais). Triângulos da vegetação no Ultra: cerca de 4,2 milhões, somando árvores e arbustos (medido no teste).
+- **Fontes.** O Kenney (kenney.nl) foi bloqueado pelo proxy (403) e não foi usado: a política do proxy não permite contornar a negativa. A API do Poly Haven não traz o campo de licença; os assets são CC0 segundo o site, a conferir.
+- **Testes.** `comboio_vegetacao_realista_test`: 19/19, com um corpo na camada do personagem derrubando a árvore pela física. `comboio_fpv_test`: 32/32. Suíte completa: ver o commit.
+- **Não feito / a conferir.** As toras caídas ainda são cilindros (`CylinderMesh`, em `Toras`); não foram trocadas. A queda pelo carro não foi testada com física, só pela máscara. Não testado em aparelho. Capturas no Xvfb em `scratchpad/capturas_arbustos`: arbustos, árvore de pé, tombando e caída.
+
+**Rodada anterior: botão DRONE a pé e trincheiras com suporte de drone**
 
 - **Botão DRONE a pé.** Aparece no HUD a pé. Um toque lança o drone de cima do personagem (2,5 m) e abre a visão em primeira pessoa no lugar do HUD a pé; o personagem fica parado enquanto o drone voa. VOLTAR devolve o HUD a pé, e o drone segue no ar. DRONE de novo reabre a visão do drone que já voa, sem criar outro: só existe um drone por vez. Código: `comboio_jogo.gd` (`_usar_drone`, `_abrir_visao_drone`, `_fechar_visao_drone`, `_voltar_a_pe`) e o botão `drone` em `hud.gd`.
 - **Trincheiras.** Duas por base, quatro no mapa (`trincheira.gd`, `ComboioTrincheira`; colocadas em `cenario.gd`). Cada uma é um anel de terra de 2 m de altura, com raio interno de 2,2 m e uma abertura de cerca de 1 m virada para a base. No centro, um suporte de 0,8 m de altura, de onde o drone nasce dentro do anel. Os lugares são planos (a borda do anel não varia mais de 0,35 m em relação ao centro), ficam fora do asfalto (com 10 m de folga do eixo), da cidade, do rio e do túnel, e a 14 m uns dos outros. A vegetação não nasce a até 9 m do centro de cada trincheira.
@@ -20,7 +31,7 @@ Data: 2026-12-04. Pedido do usuário: personagens a pé em vez de um caminhão c
 - **Capturas (Xvfb, não é aparelho).** Em `scratchpad/capturas_trincheira`: o drone a pé, fora da trincheira; o drone no suporte, dentro dela; e o HUD a pé com o drone no ar.
 - **Não feito / a conferir.** Não testado em aparelho. Na captura do drone dentro da trincheira aparece um volume rosa no canto superior esquerdo, provavelmente parte do personagem; não investigado. Medido só headless e nas capturas.
 
-**Rodada anterior: drone com modelo CC0 e vídeo FPV**
+**Rodada de antes: drone com modelo CC0 e vídeo FPV**
 
 - **Modelo.** Hexacóptero de pulverização de Kayque Rotondo (repositório `kayquer/scitizia-agro-64`, CC0 1.0, `modelos/drone_de_pulverizacao.glb`), em `assets/drones/hexacoptero_cc0/` com `LICENCA.txt`. A malha original é uma peça só; as seis hélices foram separadas em nós `helice_0` a `helice_5` (origem no motor), por ilhas de vértices conectadas. Nenhum triângulo foi criado ou removido (844 no total). Escala 0,2, cerca de 0,6 m de envergadura; o nariz do modelo fica virado para a frente do jogo.
 - **Câmera.** Primeira pessoa, acima do quadro e um pouco atrás das hélices da frente, FOV 80 na vertical. A posição veio da geometria do modelo e foi conferida nas capturas. Pelo teste, as duas hélices da frente caem dentro do quadro em 16:9 e em 2340x1080, na metade de baixo e fora do centro.

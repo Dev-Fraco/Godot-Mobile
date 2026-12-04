@@ -167,6 +167,28 @@ func _run() -> void:
 			faltando.append(chave)
 	_check("o shader declara todos os parâmetros que o jogo manda", faltando.is_empty(), str(faltando))
 
+	# alcance: sinal cheio até 200 m, metade a 300 m, nenhum a 400 m (o drone anda 200 m com a imagem boa)
+	var alcance := ComboioDrone.new()
+	alcance.construir()
+	root.add_child(alcance)
+	alcance.global_position = Vector3(200.0, 1.5, 0.0)
+	await _quadros(1)
+	alcance.atualizar_radio(origem, 1.0 / 60.0, 0.0)
+	var a200 := alcance.sinal
+	alcance.global_position = Vector3(300.0, 1.5, 0.0)
+	await _quadros(1)
+	alcance.atualizar_radio(origem, 1.0 / 60.0, 0.0)
+	var a300 := alcance.sinal
+	alcance.global_position = Vector3(400.0, 1.5, 0.0)
+	await _quadros(1)
+	alcance.atualizar_radio(origem, 1.0 / 60.0, 0.0)
+	var a400 := alcance.sinal
+	_check("sinal cheio até 200 m", a200 > 0.99, str(a200))
+	_check("a 300 m, metade do sinal", absf(a300 - 0.5) < 0.01, str(a300))
+	_check("a 400 m, sem sinal", a400 < 0.01, str(a400))
+	alcance.queue_free()
+	await _quadros(1)
+
 	# ---- pulso de choque
 	var c2 := ComboioDrone.new()
 	c2.construir()

@@ -16,6 +16,18 @@ func _initialize() -> void:
 	_run()
 
 
+## Maior distância, no plano, dos vértices de madeira (tronco e galhos; folhas e galhos finos ficam de fora).
+func _raio_madeira(malha: Mesh) -> float:
+	var maior := 0.0
+	for s in malha.get_surface_count():
+		var mat: Material = malha.surface_get_material(s)
+		if mat != null and (mat.resource_name.ends_with("_leaves") or mat.resource_name.ends_with("_twigs")):
+			continue
+		for v in malha.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			maior = maxf(maior, Vector2(v.x, v.z).length())
+	return maior
+
+
 func _run() -> void:
 	await process_frame
 	var cen := ComboioCenario.new()
@@ -74,6 +86,72 @@ func _run() -> void:
 		"baixo=%d ultra=%d" % [visiveis_baixo, visiveis_ultra])
 	_check("qualidade Ultra mostra todas as árvores", visiveis_ultra == n, "%d/%d" % [visiveis_ultra, n])
 	_check("triângulos sobem do Baixo ao Ultra", tri_baixo < tri_ultra, "baixo=%d ultra=%d" % [tri_baixo, tri_ultra])
+
+	# madeira mais grossa: o tronco e os galhos ficam FATOR_MADEIRA vezes mais largos que no modelo original
+	var v0: int = veg._arv_v[0]
+	var original := ComboioVegetacao._instanciar_variante(load(ComboioVegetacao.CENA_ARVORE) as PackedScene, v0)
+	var raio_orig := _raio_madeira(original.mesh)
+	var raio_novo := _raio_madeira((raiz.get_node("Modelo") as MeshInstance3D).mesh)
+	_check("madeira 1,5x mais grossa que no modelo original",
+		raio_orig > 0.0 and absf(raio_novo / raio_orig - ComboioVegetacao.FATOR_MADEIRA) < 0.01,
+		"original=%.3f novo=%.3f" % [raio_orig, raio_novo])
+	original.free()
+	_check("colisão do tronco acompanha a madeira (0,24 m)", absf(ComboioVegetacao.RAIO_TRONCO - 0.24) < 0.001,
+		str(ComboioVegetacao.RAIO_TRONCO))
+
+	# arbustos reais: malhas dos modelos CC0 (não esferas), e a contagem bate com as instâncias
+	var arbustos := 0
+	var nos_arbustos := 0
+	var malhas_ok := true
+	for no in veg.get_children():
+		if no is MultiMeshInstance3D and String(no.name).begins_with("Arbustos"):
+			nos_arbustos += 1
+			var mm := (no as MultiMeshInstance3D).multimesh
+			arbustos += mm.instance_count
+			if mm.mesh == null or mm.mesh is SphereMesh or mm.mesh.get_surface_count() < 1:
+				malhas_ok = false
+	_check("arbustos reais: malhas dos modelos CC0, não esferas", malhas_ok and arbustos > 0 and nos_arbustos >= 2,
+		"nós=%d arbustos=%d" % [nos_arbustos, arbustos])
+	_check("contagem de arbustos igual ao total de instâncias", veg.contagem["Arbustos"] == arbustos,
+		"%d/%d" % [veg.contagem["Arbustos"], arbustos])
+
+	# toque: o personagem e o carro derrubam a árvore; o drone encostando não
+	var tocada: Node3D = veg.arvores[1]
+	var area := tocada.get_node("Toque") as Area3D
+	_check("cada árvore tem área de toque ativa", area != null and area.monitoring)
+	var drone := ComboioDrone.new()
+	veg._ao_tocar(drone, tocada)
+	drone.free()
+	_check("o drone encostando não derruba a árvore", not tocada.has_meta("caida"))
+	var personagem := CharacterBody3D.new()
+	root.add_child(personagem)
+	personagem.global_position = tocada.global_position + Vector3(-2.0, 0.0, 0.0)
+	veg._ao_tocar(personagem, tocada)
+	personagem.queue_free()
+	_check("o personagem encostando derruba a árvore", tocada.has_meta("caida"))
+	await create_timer(2.5).timeout
+	_check("a árvore caída some", not tocada.visible)
+	var colisao := (tocada.get_node("Tronco") as StaticBody3D).get_child(0) as CollisionShape3D
+	_check("o tronco caído não bloqueia mais", colisao.disabled)
+	ComboioQualidade.aplicar(cen, ComboioQualidade.Nivel.ULTRA, root)
+	_check("a qualidade não faz a árvore caída reaparecer", not tocada.visible)
+
+	# física de verdade: um corpo na camada do personagem (2), dentro do tronco, derruba a árvore
+	var fisica_arv: Node3D = veg.arvores[2]
+	var corpo_fisico := CharacterBody3D.new()
+	corpo_fisico.collision_layer = 2
+	corpo_fisico.collision_mask = 1
+	var forma_corpo := CollisionShape3D.new()
+	var capsula := CapsuleShape3D.new()
+	capsula.radius = 0.35
+	capsula.height = 1.8
+	forma_corpo.shape = capsula
+	corpo_fisico.add_child(forma_corpo)
+	root.add_child(corpo_fisico)
+	corpo_fisico.global_position = fisica_arv.global_position + Vector3(0.0, 1.0, 0.0)
+	await create_timer(0.4).timeout
+	_check("o personagem (física, camada 2) derruba a árvore ao encostar no tronco", fisica_arv.has_meta("caida"))
+	corpo_fisico.queue_free()
 
 	print("TODOS OS TESTES DA VEGETAÇÃO REALISTA PASSARAM" if _failed == 0 else "FALHAS: %d" % _failed)
 	quit(0 if _failed == 0 else 1)

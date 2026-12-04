@@ -2,13 +2,15 @@ class_name ComboioHud
 extends Control
 ## HUD do Comboio Fantasma para celular (paisagem). Duas telas, de propósito diferentes:
 ## - caminhão: painéis âmbar de oficina, um analógico (dirigir) e botões de ação;
-## - drone: visão FPV ciana com mira, bateria em anel, sinal, dois analógicos e DETONAR/VOLTAR.
+## - drone: visão FPV ciana com mira, bateria em anel, sinal, um analógico (subir, descer e deslizar), FRENTE segurado,
+##   MARCAR, DETONAR e VOLTAR. Arrastar na tela, fora dos controles, gira a câmera.
 ## O HUD não guarda regra de jogo. Recebe números prontos do ComboioJogo (atualizar_caminhao, atualizar_drone) e devolve
 ## os toques como sinais. Posições são frações da tela, como no HUD do jogo principal.
 
 signal acao_pressionada(id: String)
 signal acao_solta(id: String)
 signal analogico_mudou(id: String, valor: Vector2)
+signal olhar_arrastado(delta: Vector2)   # arrasto na visão do drone, fora dos controles: delta em pixels
 
 enum Modo { CAMINHAO, DRONE }
 
@@ -21,7 +23,8 @@ const COR_APAGADA := Color(0.6, 0.6, 0.62)
 const COR_FUNDO := Color(0.03, 0.035, 0.04, 0.72)
 const NOMES_ZONAS := ["FRENTE · BAT", "TRASEIRA · COMB", "ESQUERDA · BOB", "DIREITA"]   # mesma ordem de ComboioVeiculo.Zona
 const PECAS_CHIPS := [["bateria", "BAT"], ["bobina", "BOB"], ["combustivel", "COMB"], ["alternador", "ALT"], ["radiador", "RAD"]]
-const ROTULOS := {"drone": "DRONE", "sair": "SAIR", "reparar": "REPARAR", "detonar": "DETONAR", "voltar": "VOLTAR"}
+const ROTULOS := {"drone": "DRONE", "sair": "SAIR", "reparar": "REPARAR", "detonar": "DETONAR", "voltar": "VOLTAR", "frente": "FRENTE", "marcar": "MARCAR"}
+const COR_MARCA := Color(1.0, 0.55, 0.2)   # oponentes marcados pelo drone
 const TEMPO_AVISO := 3.0
 
 var modo: int = Modo.CAMINHAO
@@ -102,6 +105,10 @@ func arrastar(indice: int, posicao: Vector2) -> void:
 	var p: Dictionary = _ponteiros[indice]
 	if p["tipo"] == "analogico":
 		_mover_analogico(p["id"], posicao)
+	elif p["tipo"] == "olhar":
+		var delta: Vector2 = posicao - p["ultimo"]
+		p["ultimo"] = posicao
+		olhar_arrastado.emit(delta)
 
 
 func _toque_inicio(indice: int, posicao: Vector2) -> void:
@@ -128,6 +135,9 @@ func _toque_inicio(indice: int, posicao: Vector2) -> void:
 			_ponteiros[indice] = {"tipo": "botao", "id": id}
 			acao_pressionada.emit(id)
 			return
+	# na visão do drone, qualquer toque fora dos controles gira a câmera (arrastar)
+	if modo == Modo.DRONE:
+		_ponteiros[indice] = {"tipo": "olhar", "ultimo": posicao}
 
 
 func _toque_fim(indice: int) -> void:
@@ -138,7 +148,7 @@ func _toque_fim(indice: int) -> void:
 	if p["tipo"] == "analogico":
 		_valores[p["id"]] = Vector2.ZERO
 		analogico_mudou.emit(p["id"], Vector2.ZERO)
-	else:
+	elif p["tipo"] == "botao":
 		_pressionados.erase(p["id"])
 		acao_solta.emit(p["id"])
 
@@ -168,12 +178,13 @@ static func layout(novo_modo: int, tela: Vector2) -> Dictionary:
 	if novo_modo == Modo.DRONE:
 		return {
 			"analogicos": {
-				"acelerador": {"centro": Vector2(0.12 * w, 0.70 * h), "raio": rj},
-				"atitude": {"centro": Vector2(0.88 * w, 0.70 * h), "raio": rj},
+				"voo": {"centro": Vector2(0.12 * w, 0.70 * h), "raio": rj},
 			},
 			"botoes": {
 				"detonar": {"centro": Vector2(0.50 * w, 0.78 * h), "raio": 0.1 * h},
 				"voltar": {"centro": Vector2(0.36 * w, 0.82 * h), "raio": r},
+				"frente": {"centro": Vector2(0.88 * w, 0.76 * h), "raio": 0.1 * h},
+				"marcar": {"centro": Vector2(0.88 * w, 0.52 * h), "raio": r},
 			},
 		}
 	return {
@@ -366,14 +377,29 @@ func _desenhar_drone() -> void:
 	if not bool(_d.get("controle", true)):
 		_texto_no_centro("SEM CONTROLE", 0.5 * w, 0.26 * h, _f(0.05), COR_ALERTA)
 
-	# analógicos e botões
+	# analógico e botões
 	var lay := layout(Modo.DRONE, size)
 	var analogicos: Dictionary = lay["analogicos"]
-	_desenhar_analogico("acelerador", analogicos["acelerador"], "ACELERADOR · GUINADA", cor)
-	_desenhar_analogico("atitude", analogicos["atitude"], "ARFAGEM · ROLAGEM", cor)
+	_desenhar_analogico("voo", analogicos["voo"], "SUBIR · DESCER · DESLIZAR", cor)
 	var botoes: Dictionary = lay["botoes"]
 	for id in botoes:
 		_desenhar_botao(id, botoes[id], COR_ALERTA if id == "detonar" else cor)
+
+	# oponentes marcados: colchetes nos cantos de cada um que está na tela, com a distância
+	for marca in _d.get("marcas", []):
+		var pos: Vector2 = (marca["pos"] as Vector2) * size
+		if pos.x < 0.0 or pos.y < 0.0 or pos.x > w or pos.y > h:
+			continue
+		var t := 0.035 * h
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var canto := pos + Vector2(sx * t, sy * t)
+				draw_line(canto, canto + Vector2(-sx * 0.6 * t, 0.0), COR_MARCA, 3.0)
+				draw_line(canto, canto + Vector2(0.0, -sy * 0.6 * t), COR_MARCA, 3.0)
+		_texto_no_centro("OPONENTE · %d m" % roundi(float(marca["distancia"])), pos.x, pos.y - 1.6 * t, _f(0.026), COR_MARCA)
+
+	if bool(_d.get("parado", false)):
+		_texto_no_centro("PARADO · aperte um controle para voar", 0.5 * w, 0.33 * h, _f(0.04), COR_CAMINHAO)
 
 
 func _desenhar_analogico(id: String, a: Dictionary, rotulo: String, cor: Color) -> void:

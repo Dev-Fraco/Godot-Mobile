@@ -43,6 +43,8 @@ var entrando := false
 var _cam: Camera3D
 var _cam_pronta := false
 var _analogicos := {}
+var _avante := false                    # botão FRENTE do drone segurado
+var _houve_explosao := false            # depois de uma explosão, o drone lançado de novo nasce parado
 var _fim_mostrado := false
 var _aviso_t := 0.0
 var _col_camada := 0
@@ -112,6 +114,10 @@ func acao_a_pe(id: String) -> void:
 ## Botões do carro: ligar, reparar, drone, detonar, voltar, sair.
 func pressionar_acao(id: String) -> void:
 	match id:
+		"frente":
+			_avante = true
+		"marcar":
+			_marcar_oponente()
 		"ligar":
 			_ligar_ou_desligar()
 		"reparar":
@@ -129,6 +135,8 @@ func pressionar_acao(id: String) -> void:
 
 
 func soltar_acao(id: String) -> void:
+	if id == "frente":
+		_avante = false
 	if id == "reparar" and is_instance_valid(meu_carro()):
 		meu_carro().parar_reparo()
 
@@ -165,6 +173,8 @@ func _montar_carros() -> void:
 		c.position = Vector3(origem.x, cenario.terreno.altura_em(origem.x, origem.y) + 0.6, origem.y)
 		add_child(c)
 		carros.append(c)
+		if time != TIME_A:
+			c.add_to_group(&"oponentes")   # o drone pode marcar o carro do time adversário
 
 
 ## As cinco peças, nas posições sorteadas com a semente (nunca na pista, nas bases, na cidade nem no rio).
@@ -218,6 +228,7 @@ func _montar_interface() -> void:
 	hud_carro.acao_pressionada.connect(pressionar_acao)
 	hud_carro.acao_solta.connect(soltar_acao)
 	hud_carro.analogico_mudou.connect(definir_analogico)
+	hud_carro.olhar_arrastado.connect(_olhar_drone)
 	_cam = Camera3D.new()
 	_cam.fov = 70.0
 	add_child(_cam)
@@ -434,6 +445,8 @@ func _usar_drone() -> void:
 	drone.construir()
 	add_child(drone)
 	drone.global_position = _ponto_de_lancamento()
+	if _houve_explosao:
+		drone.parar_ate_comando()
 	drone.explodiu.connect(_drone_explodiu)
 	drone.vinculo_perdido.connect(_drone_sem_sinal)
 	_abrir_visao_drone()
@@ -483,12 +496,35 @@ func _voltar_a_pe() -> void:
 	_trocar_para_a_pe()
 
 
+## Um analógico só: para cima e para baixo sobe e desce; para os lados desliza, no referencial da câmera. FRENTE segurado
+## anda para frente.
 func _aplicar_drone() -> void:
 	if drone == null or not is_instance_valid(drone):
 		return
-	var esq: Vector2 = _analogicos.get("acelerador", Vector2.ZERO)
-	var dir: Vector2 = _analogicos.get("atitude", Vector2.ZERO)
-	drone.dirigir(esq.y, -esq.x, -dir.y, dir.x)
+	var voo: Vector2 = _analogicos.get("voo", Vector2.ZERO)
+	drone.dirigir(voo.y, voo.x, 1.0 if _avante else 0.0)
+
+
+## Arrastar na visão do drone gira a câmera; o corpo do drone segue o rumo dela.
+func _olhar_drone(delta: Vector2) -> void:
+	if modo != ComboioHud.Modo.DRONE or drone == null or not is_instance_valid(drone):
+		return
+	drone.girar_camera(-delta.x * ComboioDrone.SENSIBILIDADE_OLHAR, -delta.y * ComboioDrone.SENSIBILIDADE_OLHAR)
+
+
+## Botão MARCAR: marca o oponente mais no centro da câmera, se estiver no alcance e sem parede no meio.
+func _marcar_oponente() -> void:
+	if modo != ComboioHud.Modo.DRONE or drone == null or not is_instance_valid(drone):
+		return
+	if not drone.tem_controle():
+		_avisar("Sem controle: não dá para marcar")
+		return
+	var alvo := drone.alvo_centralizado(get_tree().get_nodes_in_group(&"oponentes"))
+	if alvo == null:
+		_avisar("Nenhum oponente no alcance da câmera")
+		return
+	drone.marcar(alvo)
+	_avisar("Oponente marcado a %d m" % roundi(drone.camera.global_position.distance_to(alvo.global_position)))
 
 
 func _checar_drone() -> void:
@@ -511,6 +547,7 @@ func _voltar() -> void:
 
 
 func _drone_explodiu(_centro: Vector3) -> void:
+	_houve_explosao = true
 	_soltar_drone()
 	_fechar_visao_drone()
 	_avisar("Drone explodiu")
@@ -636,8 +673,21 @@ func _estado_drone() -> Dictionary:
 	if drone == null or not is_instance_valid(drone):
 		return {"no_ar": false, "controle": false}
 	var p := drone.global_position
+	# oponentes marcados que estão na frente da câmera: posição na tela (0 a 1) e distância
+	var marcas := []
+	var tela := get_viewport().get_visible_rect().size
+	for alvo in drone.marcados():
+		var ponto := alvo.global_position + Vector3.UP * 0.8
+		if drone.camera.is_position_behind(ponto):
+			continue
+		marcas.append({
+			"pos": drone.camera.unproject_position(ponto) / tela,
+			"distancia": drone.camera.global_position.distance_to(ponto),
+		})
 	return {
 		"no_ar": true,
+		"parado": drone.parado,
+		"marcas": marcas,
 		"bateria": drone.bateria,
 		"bateria_total": ComboioDrone.BATERIA_TOTAL,
 		"sinal": drone.sinal,

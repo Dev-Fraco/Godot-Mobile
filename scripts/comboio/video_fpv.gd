@@ -3,7 +3,7 @@ extends RefCounted
 ## Parâmetros do vídeo analógico de FPV (shaders/video_analogico.gdshader), calculados a partir do estado do enlace.
 ## Funções puras: o jogo lê o drone e aplica o dicionário no shader. Também guarda a zona de interferência do mapa.
 
-const DISTANCIA_LIMITE := 400.0   # igual a ComboioDrone.SINAL_LIMITE_M (o teste confere)
+const DISTANCIA_LIMITE := 3000.0   # igual a ComboioDrone.SINAL_LIMITE_M (o teste confere)
 const ZONA_NUCLEO := 55.0         # m do centro da cidade: interferência cheia
 const ZONA_FIM := 85.0            # m do centro da cidade: a interferência acaba aqui
 const LUZ_ESCURO := 0.35          # luz do cenário abaixo disso a imagem cai para preto e branco

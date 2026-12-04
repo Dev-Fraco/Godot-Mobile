@@ -71,7 +71,7 @@ func _run() -> void:
 			frente.append(h)
 	_check("duas hélices da frente (motores a 60° do nariz)", frente.size() == 2, str(frente.size()))
 
-	# ---- câmera em primeira pessoa: as duas da frente têm de aparecer embaixo, nos cantos
+	# ---- câmera em primeira pessoa: fica embaixo do corpo, então as duas da frente aparecem em cima, nos cantos
 	var cam := d.camera
 	var no_16_9 := true
 	var no_celular := true
@@ -79,14 +79,14 @@ func _run() -> void:
 	for h in frente:
 		var ponto := h.global_position
 		var p := cam.to_local(ponto)
-		if not (_no_quadro(cam, ponto, 16.0 / 9.0) and p.y < 0.0):
+		if not (_no_quadro(cam, ponto, 16.0 / 9.0) and p.y > 0.0):
 			no_16_9 = false
 		if not _no_quadro(cam, ponto, 2340.0 / 1080.0):
 			no_celular = false
 		var tan_h := tan(deg_to_rad(cam.fov * 0.5)) * 16.0 / 9.0
 		if absf(p.x) / -p.z < 0.4 * tan_h:
 			nos_cantos = false
-	_check("as duas hélices da frente aparecem no quadro, embaixo (16:9)", no_16_9)
+	_check("as duas hélices da frente aparecem no quadro, em cima (16:9)", no_16_9)
 	_check("as duas hélices da frente aparecem no quadro (celular, 2340x1080)", no_celular)
 	_check("as hélices da frente ficam nos cantos, e não no centro", nos_cantos)
 	_check("câmera fica no drone (acompanha o giro e a inclinação)", cam.get_parent() == d)
@@ -167,25 +167,25 @@ func _run() -> void:
 			faltando.append(chave)
 	_check("o shader declara todos os parâmetros que o jogo manda", faltando.is_empty(), str(faltando))
 
-	# alcance: sinal cheio até 200 m, metade a 300 m, nenhum a 400 m (o drone anda 200 m com a imagem boa)
+	# alcance: sinal cheio até 2 km, metade a 2,5 km, nenhum a 3 km (o drone anda 3 km até perder o controle)
 	var alcance := ComboioDrone.new()
 	alcance.construir()
 	root.add_child(alcance)
-	alcance.global_position = Vector3(200.0, 1.5, 0.0)
+	alcance.global_position = Vector3(2000.0, 1.5, 0.0)
 	await _quadros(1)
 	alcance.atualizar_radio(origem, 1.0 / 60.0, 0.0)
-	var a200 := alcance.sinal
-	alcance.global_position = Vector3(300.0, 1.5, 0.0)
+	var a2000 := alcance.sinal
+	alcance.global_position = Vector3(2500.0, 1.5, 0.0)
 	await _quadros(1)
 	alcance.atualizar_radio(origem, 1.0 / 60.0, 0.0)
-	var a300 := alcance.sinal
-	alcance.global_position = Vector3(400.0, 1.5, 0.0)
+	var a2500 := alcance.sinal
+	alcance.global_position = Vector3(3000.0, 1.5, 0.0)
 	await _quadros(1)
 	alcance.atualizar_radio(origem, 1.0 / 60.0, 0.0)
-	var a400 := alcance.sinal
-	_check("sinal cheio até 200 m", a200 > 0.99, str(a200))
-	_check("a 300 m, metade do sinal", absf(a300 - 0.5) < 0.01, str(a300))
-	_check("a 400 m, sem sinal", a400 < 0.01, str(a400))
+	var a3000 := alcance.sinal
+	_check("sinal cheio até 2 km", a2000 > 0.99, str(a2000))
+	_check("a 2,5 km, metade do sinal", absf(a2500 - 0.5) < 0.01, str(a2500))
+	_check("a 3 km, sem sinal", a3000 < 0.01, str(a3000))
 	alcance.queue_free()
 	await _quadros(1)
 

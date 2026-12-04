@@ -36,8 +36,7 @@ func _run() -> void:
 
 	jogo.pressionar_acao("drone")
 	await _quadros(60)
-	jogo.definir_analogico("acelerador", Vector2(0.0, 0.5))
-	jogo.definir_analogico("atitude", Vector2(0.3, -0.4))
+	jogo.definir_analogico("voo", Vector2(0.3, 0.5))
 	await _quadros(30)
 	await _salvar("hud_drone.png")
 	# diagnóstico: a mesma cena sem a interface, para separar a faixa escura da tela 3D da do HUD

@@ -15,6 +15,7 @@ TESTES=(
 	comboio_estrada_test
 	comboio_veiculo_test
 	comboio_drone_test
+	comboio_drone_controle_test
 	comboio_partida_test
 	comboio_qualidade_test
 	comboio_hud_test

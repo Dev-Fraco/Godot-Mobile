@@ -10,6 +10,26 @@ Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboi
 
 Data: 2026-12-04. Pedido do usuário: personagens a pé em vez de um caminhão controlado por tela; duas bases com um carro quebrado cada; cinco peças para um carro só; um carro 3D real, grátis e CC0, com suspensão, rodas giratórias e entrada no carro; e uma estrada de asfalto plana até a base.
 
+**Rodada atual: drone com modelo CC0 e vídeo FPV**
+
+- **Modelo.** Hexacóptero de pulverização de Kayque Rotondo (repositório `kayquer/scitizia-agro-64`, CC0 1.0, `modelos/drone_de_pulverizacao.glb`), em `assets/drones/hexacoptero_cc0/` com `LICENCA.txt`. A malha original é uma peça só; as seis hélices foram separadas em nós `helice_0` a `helice_5` (origem no motor), por ilhas de vértices conectadas. Nenhum triângulo foi criado ou removido (844 no total). Escala 0,2, cerca de 0,6 m de envergadura; o nariz do modelo fica virado para a frente do jogo.
+- **Câmera.** Primeira pessoa, acima do quadro e um pouco atrás das hélices da frente, FOV 80 na vertical. A posição veio da geometria do modelo e foi conferida nas capturas. Pelo teste, as duas hélices da frente caem dentro do quadro em 16:9 e em 2340x1080, na metade de baixo e fora do centro.
+- **Hélices.** Giram em torno do motor, de 30 a 55 rad/s conforme o acelerador. Vizinhas giram em sentidos opostos. Sem controle, param de acelerar.
+- **Vídeo (`shaders/video_analogico.gdshader`, uma passada).** Desfoque leve (0,6 px com sinal bom, até 2 px sem sinal), barril de lente grande-angular, vinheta, contraste e saturação, tom ciano-quente, linhas de varredura, chuvisco, piscadas e tremor. Os números vêm de `ComboioVideoFpv.parametros()` (`scripts/comboio/video_fpv.gd`), uma função pura.
+- **Preto e branco.** Liga com sinal abaixo de 0,4 ou com luz do cenário abaixo de 0,35. O cenário não tem ciclo de dia e noite: `LUZ_CENARIO` fica em 1,0 como gancho. Na prática, o P&B só aparece com sinal fraco.
+- **Sinal dinâmico.** O chuvisco cresce com a distância (até 320 m). Zona de interferência na cidade, centro em (330, 300): cheia até 55 m do centro, zero a partir de 85 m, com borda suave, e corta metade do sinal. Obstáculo continua cortando para 35%. Choque com qualquer corpo acende um pulso (`registrar_impacto`) que decai em uns 0,4 s e faz o vídeo tremer e chiar.
+- **OSD.** O HUD do drone já tinha bateria, sinal (barras e %), vínculo e altitude. Acrescentei a distância até o controle, logo abaixo do vínculo. Valores reais numa captura: bateria 100%, altura 24,3 m, velocidade 13,0 m/s, distância 267 m, sinal 26%, vínculo 30/30.
+- **Testes.** `tests/comboio_fpv_test.gd`: 29/29 (modelo e seis hélices, duas da frente no quadro, giro em sentidos opostos, sinal e zona de interferência, faixas dos parâmetros, uniformes do shader, pulso de choque). Suíte `tests/comboio_suite.sh`: os 12 testes de script e o teste de rede passaram, sem erro de script. Por teste: terreno 13/13, cenário 15/15, estrada 13/13, veículo 9/9, drone 27/27, partida 32/32, qualidade 6/6, HUD 36/36, jogo 24/24, movimento 6/6, vegetação 8/8, FPV 29/29.
+- **Capturas (Xvfb, renderização por software; não é aparelho).** Fora do projeto, em `scratchpad/capturas_fpv/`: sinal bom com e sem HUD, acelerando, sinal fraco (261 m), choque e zona da cidade.
+
+**Limites desta rodada**
+
+- Nada medido em aparelho. O custo do shader (cinco amostras de desfoque, barril, ruído) e o FPS são desconhecidos; o requisito de leveza não foi medido.
+- Na captura da zona da cidade o controle não saiu do lugar (o teleporte do jogador não pegou), então ela mostra só o caso sem sinal. O sinal parcial com zona de interferência está no teste: a 67 m do controle, com zona cheia, o sinal cai a 0,5.
+- Na captura de sinal fraco e nas seguintes, o HUD a pé aparece por cima porque o script de captura religou um painel. É artefato da captura, não do jogo.
+- As hélices da frente aparecem nas laterais, meio para baixo, e não exatamente nos cantos; parte das pás sai do quadro.
+- Sem ciclo de dia e noite, o P&B por pouca luz existe só como gancho (`LUZ_CENARIO`).
+
 **Rodada seguinte (2026-12-04): escada, parede, drone, rádio, carro e árvores**
 
 - **Escada.** O personagem sobe degraus de até 0,3 m (`player.gd`). Teste com escada de cinco degraus de 0,2 m e plataforma de 1 m.

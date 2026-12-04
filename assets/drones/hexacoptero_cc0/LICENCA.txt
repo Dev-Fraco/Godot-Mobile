@@ -1,0 +1,8 @@
+Modelo: drone de pulverização (hexacóptero), do repositório kayquer/scitizia-agro-64, de Kayque Rotondo.
+Fonte: https://github.com/kayquer/scitizia-agro-64 (modelos/drone_de_pulverizacao.glb, commit 55fdac3).
+Licença: CC0 1.0 (domínio público), conforme o LICENSE do repositório. Crédito é bem-vindo, não obrigatório.
+
+Alteração feita aqui: a malha única foi separada em nós. O corpo (700 triângulos) fica estático, e cada uma das seis
+hélices (24 triângulos, duas pás) vira um nó "helice_k" com a origem no motor, para girar. Os motores (56 triângulos
+por motor) ficam no corpo. Nenhuma geometria foi criada nem removida: 844 triângulos, como no original.
+A separação foi feita por um script de conversão, fora deste repositório.

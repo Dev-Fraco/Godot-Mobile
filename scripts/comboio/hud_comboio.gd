@@ -352,6 +352,9 @@ func _desenhar_drone() -> void:
 		draw_rect(Rect2(barra_x, base_y - altura, 0.02 * w, altura), cor_sinal if acesa else _cor_a(cor, 0.2), true)
 	_texto(Vector2(s.position.x + 0.13 * w, s.position.y + 0.14 * h), "%d%%" % roundi(sinal * 100.0), _f(0.03), COR_TEXTO)
 	_texto(Vector2(s.position.x, s.position.y + s.size.y + 0.03 * h), "VÍNCULO %d/%d" % [roundi(vinculo), roundi(vinculo_total)], _f(0.026), COR_TEXTO)
+	# distância até o controle (OSD): some junto com o painel do sinal
+	var distancia := float(_d.get("distancia", 0.0))
+	_texto(Vector2(s.position.x, s.position.y + s.size.y + 0.075 * h), "DISTÂNCIA %d m" % roundi(distancia), _f(0.026), COR_TEXTO)
 
 	# altitude, velocidade, carga
 	var alt := float(_d.get("altitude", 0.0))

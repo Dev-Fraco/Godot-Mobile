@@ -13,6 +13,8 @@ const TIME_A := 0
 const TIME_B := 1
 const MARCADOR_TIME_B := 1
 const ALTURA_DRONE := 2.5
+## O cenário não tem ciclo de dia e noite: 1 = dia. Abaixo de ComboioVideoFpv.LUZ_ESCURO o vídeo do drone vai a P&B.
+const LUZ_CENARIO := 1.0
 const VELOCIDADE_CAMERA := 6.0
 const CAMERA_ATRAS := Vector3(0.0, 3.6, -9.0)    # no referencial do carro (a frente é +Z)
 const DISTANCIA_ENTRAR := 4.0                    # m, do centro do carro até o jogador para entrar
@@ -70,7 +72,8 @@ func _process(delta: float) -> void:
 	partida.atualizar_posicao(JOGADOR, _posicao_jogador())
 	partida.avancar(delta)
 	if drone != null and is_instance_valid(drone):
-		drone.atualizar_radio(_posicao_jogador() + Vector3.UP * 1.5, delta)   # o controle fica na altura da cabeça
+		# o controle fica na altura da cabeça; a zona de interferência depende de onde o drone está
+		drone.atualizar_radio(_posicao_jogador() + Vector3.UP * 1.5, delta, ComboioVideoFpv.interferencia_em(drone.global_position))
 	_atualizar_video()
 	if em_carro:
 		if modo == ComboioHud.Modo.CAMINHAO:
@@ -474,10 +477,9 @@ func _atualizar_video() -> void:
 	if not ativo:
 		return
 	var mat := _video.material as ShaderMaterial
-	var s := drone.sinal
-	mat.set_shader_parameter("ruido", clampf((0.8 - s) * 1.5, 0.0, 1.0))
-	mat.set_shader_parameter("falha_p", 1.0 if s < 0.05 else clampf((0.5 - s) * 1.6, 0.0, 1.0))
-	mat.set_shader_parameter("tremor", clampf((0.6 - s) * 2.0, 0.0, 1.0))
+	var valores := ComboioVideoFpv.parametros(drone.sinal, drone.distancia_controle, drone.interferencia, drone.impacto, LUZ_CENARIO)
+	for nome in valores:
+		mat.set_shader_parameter(nome, valores[nome])
 	mat.set_shader_parameter("tempo", Time.get_ticks_msec() / 1000.0)
 
 
@@ -587,6 +589,7 @@ func _estado_drone() -> Dictionary:
 		"bateria": drone.bateria,
 		"bateria_total": ComboioDrone.BATERIA_TOTAL,
 		"sinal": drone.sinal,
+		"distancia": drone.distancia_controle,
 		"obstruido": drone.obstruido,
 		"bateria_infinita": drone.bateria_infinita,
 		"vinculo": drone.vinculo,

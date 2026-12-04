@@ -21,6 +21,7 @@ TESTES=(
 	comboio_jogo_test
 	player_movimento_test
 	comboio_vegetacao_realista_test
+	comboio_fpv_test
 )
 
 FALHAS=0

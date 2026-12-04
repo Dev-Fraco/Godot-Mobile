@@ -60,7 +60,12 @@ const BUTTONS := [
 	["inhaler", 0.42, 0.80, 0.05, "INAL"],
 	["freelook", 0.42, 0.92, 0.045, "OLHO"],
 	["estante", 0.30, 0.36, 0.06, "ARSENAL"],
+	# Comboio Fantasma: só aparecem quando a tela do Comboio pede (ver so_botoes)
+	["pegar", 0.40, 0.30, 0.055, "PEGAR"],
+	["instalar", 0.48, 0.30, 0.055, "INSTALAR"],
+	["entrar", 0.56, 0.30, 0.055, "ENTRAR"],
 ]
+const BOTOES_DO_COMBIO := ["pegar", "instalar", "entrar"]
 const JOY_X := 0.182
 const JOY_Y := 0.797
 const JOY_R := 0.154
@@ -88,6 +93,7 @@ var bloqueado := false     # painel por cima do HUD (arsenal) aberto: ignora toq
 var _tatica := Tatica.new()    # marcas do PING: aparecem no radar e no esquadrão por 10 s
 var _ping_aberto := false      # menu do PING aberto: toque numa região marca, toque fora fecha
 var _ping_tipo := "ATACAR"     # tipo escolhido no menu
+var _so_estes: Array = []      # se não vazio, só estes botões aparecem (tela do Comboio Fantasma)
 const PING_COR := {"ATACAR": Color(1, 0.35, 0.3), "DEFENDER": Color(0.35, 0.65, 1.0), "CUIDADO": Color(1, 0.85, 0.3), "REAGRUPAR": Color(0.45, 1, 0.55)}
 
 
@@ -104,6 +110,12 @@ func _ready() -> void:
 
 func set_squad(list: Array) -> void:
 	squad = list
+
+
+## Mostra só os botões de `ids` (o Comboio Fantasma usa isso enquanto o jogador anda a pé). Lista vazia volta ao normal.
+func so_botoes(ids: Array) -> void:
+	_so_estes = ids.duplicate()
+	queue_redraw()
 
 
 func bind(p: Player) -> void:
@@ -611,6 +623,10 @@ func _draw() -> void:
 ## Estilo dos botões: fundo azul-petróleo translúcido, borda clara; apertado vira âmbar.
 ## Na mira (primeira pessoa) só ficam MIRAR e ATIRAR; os outros botões somem.
 func _button_visible(id: String) -> bool:
+	if not _so_estes.is_empty():
+		return _so_estes.has(id)
+	if BOTOES_DO_COMBIO.has(id):
+		return false
 	# espingarda (sem mira): o botão MIRAR não aparece
 	if id == "aim" and player != null and not player.arma_pode_mirar():
 		return false

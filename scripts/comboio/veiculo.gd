@@ -1,13 +1,17 @@
 class_name ComboioVeiculo
-extends VehicleBody3D
-## Caminhão do Comboio Fantasma. Física: VehicleBody3D com 4 rodas. Os valores de suspensão, atrito e direção vêm como
-## referência da demo truck_town (MIT); nenhum código nem modelo foi copiado. A massa é de 20 kg (ver MASSA, com o
-## motivo medido). Regras do Comboio Fantasma:
-## - ligar exige as peças obrigatórias instaladas; a ignição leva 1,5 s;
+extends RigidBody3D
+## Carro do Comboio Fantasma. O visual é o modelo 3D do Kenney Car Kit (CC0, em assets/veiculos/): corpo e quatro rodas
+## separadas. A física é feita aqui, roda por roda: um raio para baixo de cada ponto de fixação decide o contato com o
+## chão, e a mola e o amortecedor dão a força vertical (K e C explícitos). Atrito lateral e longitudinal ficam dentro do
+## círculo de atrito (μ × carga na roda). Motor e freio entram como força longitudinal na roda. O giro de cada roda do
+## modelo vem da velocidade da roda no chão. (O VehicleBody3D do Godot ficou balançando e tombando com 1100 kg, medido
+## no headless; por isso não é usado.)
+## Regras do Comboio Fantasma:
+## - ligar exige as cinco peças instaladas; a ignição leva 1,5 s;
 ## - quatro zonas de dano com vida. Uma zona zerada solta a peça que estava nela;
-## - zerar a zona do combustível explode o caminhão, e a explosão empurra e fere corpos próximos;
-## - reparo só com o motor desligado e o caminhão abaixo de 0,5 m/s. Se ele andar, o reparo para;
-## - peça solta volta ao caminhão só com o motor desligado e perto dele (3,5 m).
+## - zerar a zona da traseira (tanque) explode o carro, e a explosão empurra e fere corpos próximos;
+## - reparo só com o motor desligado e o carro abaixo de 0,5 m/s. Se ele andar, o reparo para;
+## - peça solta volta ao carro só com o motor desligado e perto dele (3,5 m).
 
 enum Estado { DESLIGADO, LIGANDO, LIGADO, DESTRUIDO }
 enum Zona { FRENTE, TRASEIRA, ESQUERDA, DIREITA }
@@ -16,38 +20,67 @@ signal peca_ejetada(peca: ComboioPeca)
 signal explodiu(centro: Vector3)
 signal reparo_interrompido(zona: int)
 
-const PECAS_OBRIGATORIAS := ["bateria", "bobina", "combustivel"]
-const ZONA_DA_PECA := {"bateria": Zona.FRENTE, "bobina": Zona.ESQUERDA, "combustivel": Zona.TRASEIRA}
+const MODELO := "res://assets/veiculos/suv_kenney.glb"
+# O modelo tem 2,7 unidades de comprimento e 1,5 de largura. Com 1,35 ele fica com cerca de 3,6 m de comprimento e
+# 2 m de largura, perto de um jipe. A roda do modelo tem 0,6 unidade: 0,81 m de diâmetro.
+const ESCALA_MODELO := 1.35
+const RAIO_RODA := 0.405             # raio da roda em escala (m)
+# Com o carro em repouso, o centro da roda fica na altura da origem do carro: o ponto de fixação (nas rodas do modelo)
+# está RAIO_RODA acima dele. Assim a distância do ponto de fixação até o chão, em repouso, é 2 × RAIO_RODA.
+const ALTURA_EIXO := 0.405           # ponto de fixação até o centro da roda, em repouso (m)
+const CURSO_SUSPENSAO := 0.25        # curso da mola para cima e para baixo (m)
+const PECAS_OBRIGATORIAS := ["bateria", "bobina", "combustivel", "alternador", "radiador"]
+const ZONA_DA_PECA := {
+	"bateria": Zona.FRENTE,
+	"bobina": Zona.ESQUERDA,
+	"combustivel": Zona.TRASEIRA,
+	"alternador": Zona.DIREITA,
+	"radiador": Zona.FRENTE,
+}
 const VIDA_ZONA := 100.0
-# Massa de 20 kg. Medido no headless: com 50 kg ou mais o VehicleBody3D quica sem amortecer (100 kg e 1000 kg chegam a
-# ±1 a ±3 m/s). Com 20 kg o caminhão assenta sem resíduo. A rigidez segue a razão da demo (40 por kg).
-const MASSA := 20.0
-const RIGIDEZ_POR_KG := 40.0      # suspension_stiffness = 40 x massa
-const AMORTECIMENTO := 0.88       # damping_compression, da demo truck_town
-const ATRITO := 2.0               # wheel_friction_slip (a demo usa 1,0; mais aderência para a força escolhida)
-const FORCA_MOTOR := 20.0         # engine_force com acelerador total (N): com 20 kg, cerca de 1 m/s² por roda de tração
-const FREIO_FORCA := 100.0        # freio com o pedal todo (N): 5 m/s² em 20 kg. Ver _aplicar_freio: o freio de roda do VehicleBody3D fazia o caminhão subir até 3,6 m (medido)
-const VOLANTE_LIMITE := 0.4       # STEER_LIMIT da demo
-const VOLANTE_VEL := 1.5          # STEER_SPEED da demo (rad/s)
+const MASSA := 1100.0                # kg, peso de um jipe leve
+const CENTRO_DE_MASSA := Vector3(0.0, 0.2, 0.135)   # m, a partir da origem: no meio do entre-eixos (rodas em z = 1,03 e -0,76)
+const RIGIDEZ_RODA := 24000.0        # N/m da mola de cada roda: com 1100 kg a carroceria afunda cerca de 0,11 m
+const AMORTECIMENTO_RODA := 3000.0   # N·s/m do amortecedor de cada roda (ζ ≈ 0,6 com 275 kg por roda)
+const ATRITO := 1.1                  # μ entre pneu e asfalto
+const ADERENCIA_LATERAL := 4.0       # 1/s: velocidade lateral que cada roda zera por segundo (limitada pelo atrito)
+const RESISTENCIA_RODA := 20.0       # N·s/m por roda (rolamento), para o carro parar sozinho sem comando
+const ARRASTO := 1.2                 # N·s²/m² (ar), força = ARRASTO × v²
+const FORCA_MOTOR := 1000.0          # N por roda com o acelerador todo (4x4): 4000 N no total
+const FREIO_FORCA := 6000.0          # N no total com o pedal todo, dividido pelas quatro rodas
+const VOLANTE_LIMITE := 0.5          # rad, esterço máximo das rodas da frente
+const VOLANTE_VEL := 2.0             # rad/s
 const TEMPO_IGNICAO := 1.5
-const VELOC_REPARO_MAX := 0.5     # m/s
-const TAXA_REPARO := 10.0         # vida por segundo
-const LIMIAR_IMPACTO := 6.0       # variação de velocidade (m/s) que conta como batida
-const FATOR_IMPACTO := 4.0        # dano por m/s acima do limiar
+const VELOC_REPARO_MAX := 0.5        # m/s
+const TAXA_REPARO := 10.0            # vida por segundo
+const LIMIAR_IMPACTO := 6.0          # variação de velocidade (m/s) que conta como batida
+const FATOR_IMPACTO := 4.0           # dano por m/s acima do limiar
 const RAIO_EXPLOSAO := 6.0
-const FORCA_EXPLOSAO := 300.0     # impulso no centro (N·s); peças de 20 kg saem a até 15 m/s
+const FORCA_EXPLOSAO := 300.0        # impulso no centro (N·s) que a explosão dá às peças soltas
 const DANO_EXPLOSAO := 100.0
 const ALCANCE_INSTALAR := 3.5
+# Porta do motorista, no referencial do carro. O motorista fica do lado +X (o esquerdo, com o carro indo para +Z).
+const PORTA_MOTORISTA := Vector3(1.0, 0.6, 0.4)
+const RODAS := [
+	["wheel-front-left", true],
+	["wheel-front-right", true],
+	["wheel-back-left", false],
+	["wheel-back-right", false],
+]
 
 var estado: int = Estado.DESLIGADO
 var pecas: Array[String] = []
 var ejetadas: Array[ComboioPeca] = []
 var vida: Array[float] = [VIDA_ZONA, VIDA_ZONA, VIDA_ZONA, VIDA_ZONA]
 var zona_reparo := -1
+var modelo: Node3D
+## Uma entrada por roda: {no, fixacao (no carro), direcao (bool), base (rotação do modelo), giro (rad), contato (bool)}.
+var rodas: Array = []
 
 var _acelerador := 0.0
 var _freio := 0.0
 var _volante := 0.0
+var _volante_atual := 0.0
 var _tempo_ignicao := 0.0
 var _vel_anterior := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
@@ -55,62 +88,51 @@ var _rng := RandomNumberGenerator.new()
 
 func construir() -> void:
 	mass = MASSA
-	# sem isso o corpo adormece quando para e passa a ignorar o acelerador (medido: parado, sem resposta ao motor)
+	# sem isso o corpo adormece quando para e passa a ignorar o acelerador
 	can_sleep = false
+	# centro de massa baixo, na altura do eixo das rodas. Por padrão o Godot põe o centro de massa no centro da caixa
+	# de colisão (1,15 m do chão), e um carro assim tomba.
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = CENTRO_DE_MASSA
 	_rng.seed = 5
+	modelo = (load(MODELO) as PackedScene).instantiate() as Node3D
+	modelo.scale = Vector3.ONE * ESCALA_MODELO
+	add_child(modelo)
+	# colisão: a caixa do corpo, na escala do modelo
 	var forma := CollisionShape3D.new()
 	var caixa := BoxShape3D.new()
-	caixa.size = Vector3(2.0, 0.9, 3.6)
+	caixa.size = Vector3(1.5, 1.3, 2.7) * ESCALA_MODELO
 	forma.shape = caixa
-	forma.position = Vector3(0.0, 0.75, 0.0)
+	forma.position = Vector3(0.0, 0.85 * ESCALA_MODELO, 0.0)
 	add_child(forma)
-	var corpo := MeshInstance3D.new()
-	var malha := BoxMesh.new()
-	malha.size = caixa.size
-	corpo.mesh = malha
-	corpo.position = forma.position
-	corpo.material_override = _material(Color(0.55, 0.3, 0.12), 0.7)
-	add_child(corpo)
-	# rodas: as da frente viram (direção); as de trás puxam (tração)
-	var rodas := [
-		[Vector3(-0.95, 0.0, -1.3), false, true],
-		[Vector3(0.95, 0.0, -1.3), false, true],
-		[Vector3(-0.95, 0.0, 1.3), true, false],
-		[Vector3(0.95, 0.0, 1.3), true, false],
-	]
-	for r in rodas:
-		var roda := VehicleWheel3D.new()
-		roda.position = r[0]
-		roda.use_as_traction = r[1]
-		roda.use_as_steering = r[2]
-		roda.wheel_radius = 0.25
-		roda.wheel_roll_influence = 0.4
-		roda.wheel_friction_slip = ATRITO
-		roda.suspension_travel = 0.5
-		roda.suspension_stiffness = RIGIDEZ_POR_KG * MASSA
-		roda.damping_compression = AMORTECIMENTO
-		var disco := MeshInstance3D.new()
-		var cilindro := CylinderMesh.new()
-		cilindro.top_radius = 0.25
-		cilindro.bottom_radius = 0.25
-		cilindro.height = 0.2
-		disco.mesh = cilindro
-		disco.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-		disco.material_override = _material(Color(0.08, 0.08, 0.08), 0.9)
-		roda.add_child(disco)
-		add_child(roda)
+	# cada roda do modelo vira um ponto de fixação no carro; a roda visual sai do modelo e fica no carro
+	for par in RODAS:
+		var no := modelo.find_child(par[0], true, false) as Node3D
+		assert(no != null, "roda %s ausente no modelo" % par[0])
+		var base := no.transform.basis.orthonormalized()
+		var fixacao := no.position * ESCALA_MODELO
+		no.get_parent().remove_child(no)
+		_soltar_dono(no)   # o dono do modelo (a cena do GLB) não pode ficar: a roda agora é filha do carro
+		add_child(no)
+		rodas.append({"no": no, "fixacao": fixacao, "direcao": par[1], "base": base, "giro": 0.0, "contato": false})
+
+
+func _soltar_dono(n: Node) -> void:
+	n.owner = null
+	for f in n.get_children():
+		_soltar_dono(f)
 
 
 func _physics_process(delta: float) -> void:
-	engine_force = _acelerador * FORCA_MOTOR if estado == Estado.LIGADO else 0.0
-	brake = 0.0
-	if _freio > 0.0:
-		_aplicar_freio(delta)
-	steering = move_toward(steering, _volante * VOLANTE_LIMITE, VOLANTE_VEL * delta)
+	_volante_atual = move_toward(_volante_atual, _volante * VOLANTE_LIMITE, VOLANTE_VEL * delta)
 	if estado == Estado.LIGANDO:
 		_tempo_ignicao -= delta
 		if _tempo_ignicao <= 0.0:
 			estado = Estado.LIGADO
+	var motor := _acelerador * FORCA_MOTOR if estado == Estado.LIGADO else 0.0
+	_aplicar_rodas(delta, motor)
+	var horizontal := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	apply_central_force(-horizontal * horizontal.length() * ARRASTO)
 	var dv: Vector3 = linear_velocity - _vel_anterior
 	if dv.length() > LIMIAR_IMPACTO and estado != Estado.DESTRUIDO:
 		_impacto(dv)
@@ -124,14 +146,53 @@ func _physics_process(delta: float) -> void:
 				zona_reparo = -1
 
 
-## Freio como força no plano, oposta à velocidade horizontal. Limitada a m·v/dt, então não inverte o sentido num quadro.
-func _aplicar_freio(delta: float) -> void:
-	var horizontal := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
-	var s := horizontal.length()
-	if s < 0.001:
-		return
-	var forca := minf(FREIO_FORCA * _freio, MASSA * s / maxf(delta, 0.0001))
-	apply_central_force(-horizontal / s * forca)
+## Suspensão, atrito, motor e freio, roda por roda. Cada roda faz um raio para baixo a partir do seu ponto de fixação.
+func _aplicar_rodas(delta: float, motor: float) -> void:
+	var espaco := get_world_3d().direct_space_state
+	var cima := global_transform.basis.y
+	var frente_carro := global_transform.basis.z
+	var massa_roda := MASSA / float(rodas.size())
+	var alcance := ALTURA_EIXO + RAIO_RODA + CURSO_SUSPENSAO
+	for r in rodas:
+		var ponto := to_global(r.fixacao)
+		var consulta := PhysicsRayQueryParameters3D.create(ponto, ponto - cima * alcance)
+		consulta.exclude = [get_rid()]
+		var hit := espaco.intersect_ray(consulta)
+		var compressao := 0.0
+		r.contato = not hit.is_empty()
+		var esterco := _volante_atual if r.direcao else 0.0
+		if r.contato:
+			# a roda está no chão: a mola empurra pela compressão, e o amortecedor se opõe à velocidade vertical
+			var d := ponto.distance_to(hit.position as Vector3)
+			compressao = clampf((ALTURA_EIXO + RAIO_RODA) - d, -CURSO_SUSPENSAO, CURSO_SUSPENSAO)
+			var deslocamento: Vector3 = (hit.position as Vector3) - global_position
+			var vel := linear_velocity + angular_velocity.cross(deslocamento)
+			var normal := maxf(0.0, RIGIDEZ_RODA * compressao - AMORTECIMENTO_RODA * vel.dot(cima))
+			apply_force(cima * normal, deslocamento)
+			# direções da roda no chão: a da frente (com o esterço) e a lateral
+			var fw := frente_carro.rotated(cima, esterco)
+			var lat := cima.cross(fw).normalized()
+			var v_long := vel.dot(fw)
+			var v_lat := vel.dot(lat)
+			var f_long := -v_long * RESISTENCIA_RODA + motor
+			if _freio > 0.0:
+				var freio_roda := FREIO_FORCA / float(rodas.size()) * _freio
+				var limite := absf(v_long) * massa_roda / maxf(delta, 0.0001)
+				f_long -= signf(v_long) * minf(freio_roda, limite)
+			var f_lat := clampf(-v_lat * massa_roda * ADERENCIA_LATERAL, -ATRITO * normal, ATRITO * normal)
+			var f := fw * f_long + lat * f_lat
+			var teto := ATRITO * normal
+			if f.length() > teto:
+				f = f.normalized() * teto
+			apply_force(f, deslocamento)
+			r.giro += v_long * delta / RAIO_RODA
+		# a roda visual acompanha a suspensão (centro da roda), o esterço e o giro
+		var centro := clampf(ALTURA_EIXO - compressao, ALTURA_EIXO - CURSO_SUSPENSAO, ALTURA_EIXO + CURSO_SUSPENSAO)
+		if not r.contato:
+			centro = ALTURA_EIXO + CURSO_SUSPENSAO
+		var no: Node3D = r.no
+		var rot := Basis(Vector3.UP, esterco) * Basis(Vector3.RIGHT, r.giro) * (r.base as Basis)
+		no.transform = Transform3D(rot.scaled_local(Vector3.ONE * ESCALA_MODELO), (r.fixacao as Vector3) - Vector3.UP * centro)
 
 
 ## Comando do jogador (ou da IA): acelerador e volante de -1 a 1, freio de 0 a 1.
@@ -144,6 +205,11 @@ func dirigir(acelerador: float, volante: float, freio: float) -> void:
 ## Velocidade no plano do chão (m/s). Não conta o quique vertical da suspensão.
 func velocidade() -> float:
 	return Vector2(linear_velocity.x, linear_velocity.z).length()
+
+
+## Posição no mundo da porta do motorista: onde o personagem começa a entrar.
+func porta_motorista() -> Vector3:
+	return to_global(PORTA_MOTORISTA)
 
 
 func tem_pecas_obrigatorias() -> bool:
@@ -266,13 +332,13 @@ func _ejetar(nome: String) -> void:
 
 
 func _impacto(dv: Vector3) -> void:
-	# a batida vem do lado oposto ao empurrão
+	# a batida vem do lado oposto ao empurrão. O lado +X é o esquerdo do carro (ver PORTA_MOTORISTA)
 	var local: Vector3 = global_transform.basis.inverse() * (-dv.normalized())
 	var zona: int
 	if absf(local.x) > absf(local.z):
-		zona = Zona.ESQUERDA if local.x < 0.0 else Zona.DIREITA
+		zona = Zona.ESQUERDA if local.x > 0.0 else Zona.DIREITA
 	else:
-		zona = Zona.FRENTE if local.z < 0.0 else Zona.TRASEIRA
+		zona = Zona.FRENTE if local.z > 0.0 else Zona.TRASEIRA
 	aplicar_dano(zona, (dv.length() - LIMIAR_IMPACTO) * FATOR_IMPACTO)
 
 
@@ -280,10 +346,3 @@ func _interromper() -> void:
 	var zona := zona_reparo
 	zona_reparo = -1
 	reparo_interrompido.emit(zona)
-
-
-static func _material(cor: Color, rugosidade: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = cor
-	m.roughness = rugosidade
-	return m

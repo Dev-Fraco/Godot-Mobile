@@ -29,7 +29,7 @@ func _run() -> void:
 	var jogo: ComboioJogo = load(CENA).instantiate()
 	root.add_child(jogo)
 	await _quadros(150)
-	jogo.pressionar_acao("pegar")
+	jogo._trocar_para_carro()   # mostra o painel do carro (no jogo real, isso acontece ao entrar)
 	jogo.definir_analogico("principal", Vector2(0.4, 0.7))
 	await _quadros(20)
 	await _salvar("hud_caminhao.png")

@@ -72,6 +72,8 @@ func altura(x: float, z: float) -> float:
 	h -= RIO_PROFUNDIDADE * _leito(x, z)
 	h = lerpf(h, ALTURA_BASE, _plato(x, z))
 	h = lerpf(h, ALTURA_BASE, _faixa_tunel(x, z))
+	# estrada A-B: pista nivelada na altura das bases, talude limitado ao lado. Vem antes da cidade e da trincheira, que prevalecem.
+	h = ComboioEstrada.limitar_relevo(h, Vector2(x, z))
 	h = lerpf(h, ALTURA_CIDADE, _cidade(x, z))
 	h = lerpf(h, _piso_tunel(x), _trincheira(x, z))
 	return maxf(h, 0.5)
@@ -162,7 +164,7 @@ func _pesos_material(px: int, py: int, alts: PackedFloat32Array) -> Color:
 	var inclinacao: float = atan(sqrt(gx * gx + gz * gz))
 	var h: float = alts[py * RES + px]
 	var rocha: float = maxf(smoothstep(0.55, 0.9, inclinacao), smoothstep(48.0, 62.0, h))
-	var asfalto: float = maxf(_plato(float(px), float(py)), maxf(_rua(float(px), float(py)), _trincheira(float(px), float(py)))) * (1.0 - rocha)
+	var asfalto: float = maxf(maxf(_plato(float(px), float(py)), maxf(_rua(float(px), float(py)), _trincheira(float(px), float(py)))), ComboioEstrada.peso_asfalto(Vector2(float(px), float(py)))) * (1.0 - rocha)
 	var manchas: float = _solo.get_noise_2d(float(px), float(py)) * 0.5 + 0.5
 	var terra: float = smoothstep(0.55, 0.75, manchas) * (1.0 - rocha) * (1.0 - asfalto) * 0.85 \
 		+ _leito(float(px), float(py)) * (1.0 - rocha) * 0.6 * (1.0 - asfalto)

@@ -1,9 +1,10 @@
 class_name ComboioRede
 extends Node
 ## Rede do Comboio Fantasma: servidor autoritativo sobre ENet. O cliente só pede ações (entrar, posição, pegar, instalar,
-## ligar, dirigir, drone). O servidor confere cada pedido com ComboioPartida e com o caminhão, responde ao pedido e manda o
-## estado da partida para todos os clientes. Posição: o servidor recusa passo maior que VELOC_MAX_JOGADOR (teleporte).
-## Direção: só quem ligou o caminhão dirige, e o comando expira se não for renovado (TEMPO_COMANDO).
+## ligar, dirigir, drone). O servidor confere cada pedido com ComboioPartida e com os dois carros (um por base), responde
+## ao pedido e manda o estado da partida para todos os clientes. Posição: o servidor recusa passo maior que
+## VELOC_MAX_JOGADOR (teleporte). Direção: só quem ligou o carro do seu time dirige, e o comando expira se não for
+## renovado (TEMPO_COMANDO).
 ## Tudo que muda o jogo passa pelo servidor. O cliente só recebe o estado e as respostas.
 
 signal estado_recebido(estado: Dictionary)
@@ -19,13 +20,14 @@ const LADO_MAPA := 512.0
 
 var servidor := false
 var partida: ComboioPartida
-var caminhao: ComboioVeiculo
+var carros: Array = []             # [carro do time 0 (base A), carro do time 1 (base B)]
 var spawns := {}                   # time -> posição de entrada (só no servidor)
 var ultimo_estado: Dictionary = {}
 
 var _pecas := {}                   # id -> ComboioPeca (só no servidor)
 var _prox_id := 1
-var _motorista := -1
+var _motorista := -1               # jogador que ligou o carro e dirige
+var _time_motorista := -1          # time do motorista (o carro dele é carros[_time_motorista])
 var _tempo := 0.0                  # relógio do servidor: tempo de simulação
 var _ultima_pos := {}              # jogador -> {"pos": Vector3, "t": float}
 var _comando := Vector3.ZERO       # acelerador, volante, freio do motorista
@@ -58,9 +60,9 @@ func conectado() -> bool:
 		and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
-## Só no servidor: cria a partida com o caminhão e a posição de entrada de cada time.
-func preparar(c: ComboioVeiculo, spawn_time_a: Vector3, spawn_time_b: Vector3) -> void:
-	caminhao = c
+## Só no servidor: cria a partida com os dois carros e a posição de entrada de cada time.
+func preparar(carro_a: ComboioVeiculo, carro_b: ComboioVeiculo, spawn_time_a: Vector3, spawn_time_b: Vector3) -> void:
+	carros = [carro_a, carro_b]
 	partida = ComboioPartida.new()
 	spawns = {0: spawn_time_a, 1: spawn_time_b}
 
@@ -71,7 +73,7 @@ func adicionar_peca(nome: String, pos: Vector3, pai: Node) -> int:
 	p.construir(nome)
 	pai.add_child(p)
 	p.global_position = pos
-	caminhao.ejetadas.append(p)
+	partida.adicionar_peca(p)
 	var id := _prox_id
 	_prox_id += 1
 	_pecas[id] = p
@@ -96,7 +98,12 @@ func _physics_process(delta: float) -> void:
 		_fim_em = _tempo
 	if _tempo - _ultimo_comando > TEMPO_COMANDO:
 		_comando = Vector3.ZERO
-	caminhao.dirigir(_comando.x, _comando.y, _comando.z)
+	for t in carros.size():
+		var c: ComboioVeiculo = carros[t]
+		if t == _time_motorista:
+			c.dirigir(_comando.x, _comando.y, _comando.z)
+		else:
+			c.dirigir(0.0, 0.0, 1.0)   # o carro do outro time fica parado, com o freio puxado
 	_quadro += 1
 	if _quadro % INTERVALO_ESTADO == 0:
 		estado.rpc(_montar_estado())
@@ -148,7 +155,7 @@ func _srv_entrar(time: int) -> void:
 	var spawn: Vector3 = spawns[time]
 	_ultima_pos[quem] = {"pos": spawn, "t": _tempo}
 	partida.atualizar_posicao(quem, spawn)
-	partida.iniciar(caminhao)   # começa quando os dois times têm jogador
+	partida.iniciar(carros[0], carros[1])   # começa quando os dois times têm jogador
 	_responder(quem, "entrar", true, "", {"spawn": spawn})
 
 
@@ -201,7 +208,8 @@ func _srv_ligar() -> void:
 	var ok := partida.ligar(quem)
 	if ok:
 		_motorista = quem
-	_responder(quem, "ligar", ok, "" if ok else "faltam peças, fora do caminhão, ou já ligado", {})
+		_time_motorista = partida.time_de(quem)
+	_responder(quem, "ligar", ok, "" if ok else "faltam peças, fora do carro, ou já ligado", {})
 
 
 @rpc("any_peer", "reliable")
@@ -209,8 +217,8 @@ func _srv_dirigir(acel: float, volante: float, freio: float) -> void:
 	if not servidor or partida == null:
 		return
 	var quem := multiplayer.get_remote_sender_id()
-	if quem != _motorista or caminhao.estado != ComboioVeiculo.Estado.LIGADO:
-		_responder(quem, "dirigir", false, "só quem ligou o caminhão dirige, com o caminhão ligado", {})
+	if quem != _motorista or carros[_time_motorista].estado != ComboioVeiculo.Estado.LIGADO:
+		_responder(quem, "dirigir", false, "só quem ligou o carro do seu time dirige, com o carro ligado", {})
 		return
 	_comando = Vector3(clampf(acel, -1.0, 1.0), clampf(volante, -1.0, 1.0), clampf(freio, 0.0, 1.0))
 	_ultimo_comando = _tempo
@@ -253,13 +261,19 @@ func _montar_estado() -> Dictionary:
 		"vencedor": partida.vencedor,
 		"placar": partida.placar.duplicate(),
 		"motorista": _motorista,
-		"caminhao": {
-			"estado": caminhao.estado,
-			"pecas": caminhao.pecas.duplicate(),
-			"pos": caminhao.global_position,
-			"velocidade": caminhao.velocidade(),
-		},
+		"time_do_carro": partida.time_do_carro,
+		"carros": [_estado_carro(0), _estado_carro(1)],
 		"pecas": pecas_visiveis,
+	}
+
+
+func _estado_carro(time: int) -> Dictionary:
+	var c: ComboioVeiculo = carros[time]
+	return {
+		"estado": c.estado,
+		"pecas": c.pecas.duplicate(),
+		"pos": c.global_position,
+		"velocidade": c.velocidade(),
 	}
 
 

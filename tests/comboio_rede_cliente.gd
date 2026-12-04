@@ -1,7 +1,9 @@
 extends SceneTree
 ## Cliente do teste de rede do Comboio Fantasma (processo headless separado). Com --time=0 entra no time A: é o
-## motorista (pega, instala, liga e dirige o caminhão até a zona de extração) e também tenta coisas recusadas. Com
-## --time=1 entra no time B: tenta agir sem alcance e sem ser o motorista. Imprime OK/FALHA; sai com 0 se tudo passou.
+## motorista (pega, instala, liga e dirige o carro até a base inimiga) e também tenta coisas recusadas. Com
+## --time=1 entra no time B: tenta agir sem alcance e sem ser o motorista logo no começo, enquanto a partida corre, e
+## depois espera o fim. Imprime OK/FALHA; sai com 0 se tudo passou. Uma recusa só conta se o servidor respondeu com
+## ok = false: silêncio (sem resposta) é falha.
 
 const TEMPO_ESPERA := 30.0   # s reais de espera por cada resposta ou estado
 
@@ -50,6 +52,11 @@ func _resposta(acao: String, limite: float = TEMPO_ESPERA) -> Dictionary:
 	return achou
 
 
+## Verdadeiro só se o servidor respondeu e recusou. Silêncio (sem resposta) não conta como recusa.
+func _recusou(r: Dictionary) -> bool:
+	return not r["ok"] and r["motivo"] != "sem resposta do servidor"
+
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--time="):
@@ -89,75 +96,82 @@ func _run() -> void:
 ## Time A: pega, instala e liga; recusas de alcance e de teleporte; depois dirige até a zona.
 func _jogar_motorista() -> void:
 	_rede.pedir_posicao(_spawn)
-	var tem_pecas := await _esperar(func() -> bool: return _pecas_perto(_spawn, 5.0).size() >= 3)
+	var tem_pecas := await _esperar(func() -> bool: return _pecas_perto(_spawn, 5.0).size() >= ComboioPartida.NUM_PECAS)
 	var longe := _peca_mais_longe(_spawn)
 	_rede.pedir_pegar(longe)
 	var r := await _resposta("pegar")
-	_check("alcance: peça da base B, longe do jogador, não pode ser pega", not r["ok"], r["motivo"])
+	_check("alcance: a peça mais longe do motorista (a isca, a 6 m) não pode ser pega",
+		longe >= 0 and _recusou(r), r["motivo"])
 	_rede.pedir_posicao(_spawn + Vector3(-200.0, 0.0, 0.0))
 	var rp := await _resposta("posicao")
-	_check("teleporte: posição a 200 m do ponto anterior é recusada", not rp["ok"], rp["motivo"])
+	_check("teleporte: posição a 200 m do ponto anterior é recusada", _recusou(rp), rp["motivo"])
 	_rede.pedir_posicao(_spawn)
 
 	var perto := _pecas_perto(_spawn, 5.0)
-	var pegou_todas := tem_pecas and perto.size() >= 3
+	var pegou_todas := tem_pecas and perto.size() >= ComboioPartida.NUM_PECAS
 	for id in perto:
 		_rede.pedir_pegar(id)
 		var a := await _resposta("pegar")
+		print("  peça %d: pegar ok=%s (%s)" % [id, a["ok"], a["motivo"]])
 		_rede.pedir_instalar()
 		var b := await _resposta("instalar")
+		print("  peça %d: instalar ok=%s (%s)" % [id, b["ok"], b["motivo"]])
 		pegou_todas = pegou_todas and a["ok"] and b["ok"]
-	_check("peças: o motorista pega e instala as três obrigatórias", pegou_todas, "%d peças perto" % perto.size())
+	_check("peças: o motorista pega e instala as cinco obrigatórias", pegou_todas, "%d peças perto" % perto.size())
 
 	_rede.pedir_ligar()
 	var rl := await _resposta("ligar")
-	_check("ignição: o motorista liga com as três peças", rl["ok"], rl["motivo"])
-	var ligou := await _esperar(func() -> bool: return _caminhao_estado() == ComboioVeiculo.Estado.LIGADO)
-	_check("ignição: o caminhão fica LIGADO", ligou)
+	_check("ignição: o motorista liga com as cinco peças", rl["ok"], rl["motivo"])
+	var ligou := await _esperar(func() -> bool: return _carro_a_estado() == ComboioVeiculo.Estado.LIGADO)
+	_check("ignição: o carro fica LIGADO", ligou)
 
-	# dirigir para a frente (+Z, o sentido do empuxo do caminhão) até a zona, que está 38 m ao norte
+	# dirigir para +X (o carro está virado para a base B, 30 m a leste) até entrar na base inimiga
 	var inicio := Time.get_ticks_msec()
 	while not _fim() and float(Time.get_ticks_msec() - inicio) < 90000.0:
 		_rede.pedir_dirigir(1.0, 0.0, 0.0)
 		await process_frame
-	_check("extração: o motorista leva o caminhão à zona e o time A vence",
-		_fim() and _vencedor() == 0, "fase %d vencedor %d, caminhão em %s a %.2f m/s, estado %d" % [
-			int(_estado.get("fase", -1)), _vencedor(), str(_caminhao_pos()), _caminhao_velocidade(), _caminhao_estado()])
+	_check("chegada: o motorista leva o carro à base B e o time A vence",
+		_fim() and _vencedor() == 0, "fase %d vencedor %d, carro em %s a %.2f m/s, estado %d" % [
+			int(_estado.get("fase", -1)), _vencedor(), str(_carro_a_pos()), _carro_a_velocidade(), _carro_a_estado()])
 
 
-## Time B: recusas de alcance, de ignição sem peças e de direção sem ser o motorista; espera o fim.
+## Time B: logo no começo, enquanto a partida corre, tenta pegar peça de longe, ligar sem as peças e dirigir sem ser o
+## motorista. Cada recusa precisa vir do servidor (ok = false com motivo). Depois espera o fim da partida.
 func _jogar_sem_motorista() -> void:
 	_rede.pedir_posicao(_spawn)
-	await _esperar(func() -> bool: return _pecas_perto(_spawn, 8.0).size() >= 1)
-	var perto := _pecas_perto(_spawn, 8.0)
-	if perto.size() > 0:
-		_rede.pedir_pegar(perto[0])
-		var rp := await _resposta("pegar")
-		_check("alcance: o jogador do time B não pega peça fora do seu alcance", not rp["ok"], rp["motivo"])
+	var ha_pecas := await _esperar(func() -> bool: return not (_estado.get("pecas", []) as Array).is_empty())
+	var longe := _peca_mais_longe(_spawn)
+	_rede.pedir_pegar(longe)
+	var rp := await _resposta("pegar")
+	_check("alcance: o jogador do time B não pega peça fora do seu alcance", ha_pecas and longe >= 0 and _recusou(rp), rp["motivo"])
 	_rede.pedir_ligar()
 	var rl := await _resposta("ligar")
-	_check("ignição: quem não tem as peças não liga o caminhão", not rl["ok"], rl["motivo"])
-
-	await _esperar(func() -> bool: return _caminhao_estado() == ComboioVeiculo.Estado.LIGADO)
+	_check("ignição: quem não tem as peças não liga o caminhão", _recusou(rl), rl["motivo"])
 	_rede.pedir_dirigir(1.0, 0.0, 0.0)
 	var rd := await _resposta("dirigir")
-	_check("direção: quem não ligou o caminhão não dirige", not rd["ok"], rd["motivo"])
+	_check("direção: quem não é o motorista não dirige", _recusou(rd), rd["motivo"])
 
 	var fim := await _esperar(func() -> bool: return _fim(), 120.0)
 	_check("fim: o time B vê a partida acabar com vitória do time A", fim and _vencedor() == 0,
 		"vencedor %d" % _vencedor())
 
 
-func _caminhao_pos() -> Vector3:
-	return (_estado.get("caminhao", {}) as Dictionary).get("pos", Vector3.ZERO)
+## Estado do carro do time A (o do motorista): o estado público traz uma lista, um carro por time.
+func _carro_a() -> Dictionary:
+	var lista: Array = _estado.get("carros", [])
+	return lista[0] if lista.size() > 0 else {}
 
 
-func _caminhao_velocidade() -> float:
-	return float((_estado.get("caminhao", {}) as Dictionary).get("velocidade", -1.0))
+func _carro_a_pos() -> Vector3:
+	return _carro_a().get("pos", Vector3.ZERO)
 
 
-func _caminhao_estado() -> int:
-	return int((_estado.get("caminhao", {}) as Dictionary).get("estado", -1))
+func _carro_a_velocidade() -> float:
+	return float(_carro_a().get("velocidade", -1.0))
+
+
+func _carro_a_estado() -> int:
+	return int(_carro_a().get("estado", -1))
 
 
 func _fim() -> bool:

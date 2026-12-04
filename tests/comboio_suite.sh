@@ -12,6 +12,7 @@ rm -f "$LOGS"/*.log
 TESTES=(
 	comboio_terreno_test
 	comboio_cenario_test
+	comboio_estrada_test
 	comboio_veiculo_test
 	comboio_drone_test
 	comboio_partida_test

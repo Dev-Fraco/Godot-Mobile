@@ -6,7 +6,62 @@ Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboi
 
 ---
 
-## 1. O que foi implementado
+## 0. Retrabalho da etapa 12 (estado atual)
+
+Data: 2026-12-04. Pedido do usuário: personagens a pé em vez de um caminhão controlado por tela; duas bases com um carro quebrado cada; cinco peças para um carro só; um carro 3D real, grátis e CC0, com suspensão, rodas giratórias e entrada no carro; e uma estrada de asfalto plana até a base.
+
+**O que existe agora**
+
+- **Personagem a pé.** O personagem do treinamento (`Player`, com os mesmos controles e a mesma HUD do 8v8, com os botões PEGAR, INSTALAR e ENTRAR) anda armado pelo mapa. Na tela local, o jogador é o time A.
+- **Duas bases, dois carros.** A base A e a base B têm cada uma um carro quebrado. Cada carro é montado virado para a base inimiga.
+- **Cinco peças.** Bateria, bobina, combustível, alternador e radiador, espalhadas com semente fixa (1234). O primeiro time que instala as cinco define o carro, e o outro time não pode usar as peças. Ligar exige as cinco no carro do time. Vence quem leva o carro ligado até 14 m da base inimiga. Sem vencedor em 900 s, empate.
+- **Carro.** Modelo `assets/veiculos/suv_kenney.glb`, do Kenney Car Kit, CC0 (licença em `assets/veiculos/LICENCA_kenney_car_kit.txt`). **É um SUV, não um Jeep.** Física: `RigidBody3D` com quatro suspensões por raio (mola 24000, amortecedor 3000), rodas que giram com o chão, massa de 1100 kg e centro de massa baixo. Para entrar, o personagem anda até a porta em 0,7 s e some, e o carro passa a ser controlado. Não há animação de entrada própria.
+- **Estrada.** Asfalto plano de 518 m, de (96, 96) a (416, 416), com 4 m de meia-largura (`scripts/comboio/estrada.gd`). Os acostamentos têm 30 m, com inclinação limitada a 0,6. Medido: até 0,76 nos primeiros 10 m do acostamento. Mais longe, o terreno natural não é controlado (1,86 medido longe da estrada). Vegetação e cidade ficam fora da faixa.
+- **Minimapa.** Mostra a estrada, as bases A e B, os carros com a direção e o jogador local (`scripts/comboio/minimapa.gd`).
+
+**Testes da etapa 12**
+
+Suíte `tests/comboio_suite.sh`: todos passaram, sem erro de script.
+
+| Teste | Resultado |
+|---|---|
+| `comboio_terreno_test` | 13/13 |
+| `comboio_cenario_test` | 15/15 |
+| `comboio_estrada_test` (novo) | 13/13 |
+| `comboio_veiculo_test` | 9/9 |
+| `comboio_drone_test` | 20/20 |
+| `comboio_partida_test` | 32/32 |
+| `comboio_qualidade_test` | 6/6 |
+| `comboio_hud_test` | 36/36 |
+| `comboio_jogo_test` (personagem, minimapa, troca de carro) | 24/24 |
+| `comboio_rede` (três processos) | passou |
+
+Rede: o cliente A (motorista) pega e instala as cinco peças, liga o carro e o leva até a base B, vencendo com o carro a 8,77 m/s. O cliente B recebe as recusas do servidor: pegar longe, ligar sem peças e dirigir sem ser o motorista. Silêncio do servidor conta como falha, não como recusa.
+
+**Correções feitas nesta etapa**
+
+- O teste de rede tinha peças a 2,4–2,75 m do motorista, fora do alcance de pegar (2,5 m, em 3D). O motorista nunca conseguia montar o carro. As cinco peças agora ficam a até 1,9 m. Foi acrescentada uma sexta peça, a "isca", a 6 m, só para testar a recusa; ela não é obrigatória.
+- As recusas do cliente B eram checadas depois do fim da partida e passavam por timeout, sem resposta do servidor. Agora são feitas no começo da partida e exigem resposta com `ok = false`.
+
+**Limites**
+
+- Não há tela online para jogadores a pé: o protocolo de rede existe, a tela não.
+- O time B não tem humano na tela local, e não há bots.
+- O servidor não simula o movimento a pé: a posição é a que o cliente informa, limitada a 12 m/s.
+- Física e rota foram medidas só em headless. No teste de rede, o carro percorre os últimos 30 m até a base B. A estrada inteira não foi dirigida numa partida.
+- Nada foi testado em aparelho, nem o toque.
+- O carro é um SUV, não um Jeep.
+- Numa captura de cima apareceu uma faixa escura no sentido norte–sul, perto de x≈293, z≈307–385. Não foi verificada.
+- A licença Kenney não entra no APK, porque o export não inclui arquivos `.txt`. Ela está no repositório. CC0 não exige atribuição.
+- Diagnóstico, fora da suíte: `tests/comboio_carro_medicao.gd` e `tests/comboio_carro_assento.gd`.
+
+**APK**
+
+`build/prototipo.apk`, 67.380.207 bytes, debug, exportado com `--export-debug`. O erro "No project icon specified" continua, por ser pré-existente. Não foi instalado nem executado em aparelho.
+
+---
+
+## 1. O que foi implementado (até a etapa 11)
 
 | Etapa | Estado | Commit | O que existe hoje |
 |---|---|---|---|
@@ -87,11 +142,11 @@ Conferidas no arquivo de licença de cada repositório (`LICENSE` ou `LICENSE.md
 | patakuti, RushGrok, 0x1bd | Sem licença | Não usados |
 | nani-raycast-wheel | Não identificada | Não usado |
 
-Assets do próprio jogo: as texturas PBR, árvores, prédios e o terreno são gerados pelo código do projeto. Não há som, modelo nem textura importados.
+Assets do próprio jogo: as texturas PBR, árvores, prédios e o terreno são gerados pelo código do projeto. Desde a etapa 12, o carro é um modelo importado (Kenney Car Kit, CC0, ver seção 0). Não há som nem textura importados.
 
 Pendência herdada: `assets/characters/superhero_male` e `superhero_female` não têm licença registrada.
 
-## 8. Testes executados
+## 8. Testes executados (tabela da etapa 11; os valores atuais estão na seção 0)
 
 Todos rodados nesta etapa, em 2026-12-03, pelo runner `tests/comboio_suite.sh`:
 
@@ -136,7 +191,7 @@ Leitura honesta:
 - **Rede:** nenhuma medição. Só foi testada em localhost, sem latência nem perda de pacotes.
 - **APK:** 67 MB (67.284.763 bytes) na etapa 11, versão 0.1.0, pacote `com.devfraco.prototipo`, modo debug. A tabela acima é da etapa 9, medida antes da HUD; a HUD nova não foi medida em desempenho.
 
-## 10. Problemas que ainda precisam de atenção
+## 10. Problemas que ainda precisam de atenção (lista da etapa 11; a seção 0 traz o que mudou)
 
 ### Checklist do prompt
 

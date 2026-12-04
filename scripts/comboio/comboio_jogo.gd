@@ -1,11 +1,12 @@
 class_name ComboioJogo
 extends Node3D
-## Partida local do Comboio Fantasma no celular. Um jogador (time A) fica dentro do caminhão e controla o caminhão e o
-## drone. O time B é só um marcador sem jogador (não há bots nem rede). As regras são as de ComboioPartida, as mesmas
-## que o servidor usa. Não há caminhada: pegar uma peça exige estar a até 2,5 m dela, e o jogador está no caminhão.
+## Partida local do Comboio Fantasma no celular. Você é o jogador do time A, que começa na base A. Anda a pé com o
+## personagem do treinamento (mesmos controles), pega as peças espalhadas no mapa, instala no carro da sua base, entra
+## nele e dirige até a base B. O time B não tem jogador nesta tela: o jogo em rede (rede.gd) ainda não tem tela de jogo.
+## As regras são as de ComboioPartida, as mesmas que o servidor usa.
 
-const G := preload("res://scripts/comboio/terreno_gerador.gd")
 const LOBBY := "res://scenes/lobby.tscn"
+const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SEMENTE := 1234
 const JOGADOR := 0
 const TIME_A := 0
@@ -13,25 +14,36 @@ const TIME_B := 1
 const MARCADOR_TIME_B := 1
 const ALTURA_DRONE := 2.5
 const VELOCIDADE_CAMERA := 6.0
-const CAMERA_ATRAS := Vector3(0.0, 3.6, -9.0)   # no referencial do caminhão (a frente é +Z)
-# Peças que começam soltas ao lado do caminhão, em coordenadas do caminhão (x: lateral, z: frente).
-const PECAS_INICIAIS := [["bateria", Vector3(1.9, 0.0, -0.5)], ["bobina", Vector3(1.9, 0.0, 0.0)], ["combustivel", Vector3(1.9, 0.0, 0.5)]]
-# Sinais dos comandos. Medidos no teste comboio_jogo_test.gd: cada um faz o veículo girar para o lado do analógico.
+const CAMERA_ATRAS := Vector3(0.0, 3.6, -9.0)    # no referencial do carro (a frente é +Z)
+const DISTANCIA_ENTRAR := 4.0                    # m, do centro do carro até o jogador para entrar
+const TEMPO_ENTRAR := 0.7                        # s, o personagem anda até a porta e some dentro do carro
+const SAIDA_CARRO := Vector3(1.6, 0.0, 0.4)      # lado de fora da porta do motorista, no referencial do carro
+const LIMITE_PARADO := 1.0                       # m/s: abaixo disso dá para sair do carro
+const BOTOES_A_PE := ["fire", "aim", "sprint", "crouch", "jump", "reload", "prone", "pegar", "instalar", "entrar"]
+const COR_TIME := [Color(0.35, 0.75, 1.0), Color(1.0, 0.45, 0.35)]
+# Sinais dos comandos. Medidos no teste comboio_veiculo_test.gd: cada um faz o veículo girar para o lado do analógico.
 const SINAL_VOLANTE := 1.0
-const SINAL_GUINADA := -1.0
-const SINAL_ARFAGEM := -1.0
-const SINAL_ROLAGEM := 1.0
 
 var cenario: ComboioCenario
-var caminhao: ComboioVeiculo
+var carros: Array = []                  # [carro do time A (base A), carro do time B (base B)]
+var pecas: Array = []                   # ComboioPeca espalhadas no mapa (a lista viva fica em partida.pecas_soltas)
 var partida: ComboioPartida
 var drone: ComboioDrone
-var hud: ComboioHud
+var player: Player
+var hud_carro: ComboioHud               # painel e comandos do carro
+var hud_pe: Hud                         # controles do personagem a pé (os mesmos do treinamento)
+var minimapa: ComboioMinimapa
+var aviso: Label
 var modo: int = ComboioHud.Modo.CAMINHAO
+var em_carro := false
+var entrando := false
 var _cam: Camera3D
 var _cam_pronta := false
-var _analogicos := {}       # id do analógico -> último valor
+var _analogicos := {}
 var _fim_mostrado := false
+var _aviso_t := 0.0
+var _col_camada := 0
+var _col_mascara := 0
 
 
 func _ready() -> void:
@@ -39,48 +51,58 @@ func _ready() -> void:
 	cenario = ComboioCenario.new()
 	cenario.construir(SEMENTE, true)
 	add_child(cenario)
-	_montar_caminhao()
-	_montar_partida()
-	_cam = Camera3D.new()
-	_cam.fov = 70.0
-	add_child(_cam)
-	_cam.make_current()
-	var camada := CanvasLayer.new()
-	add_child(camada)
-	hud = ComboioHud.new()
-	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-	camada.add_child(hud)
-	hud.acao_pressionada.connect(pressionar_acao)
-	hud.acao_solta.connect(soltar_acao)
-	hud.analogico_mudou.connect(definir_analogico)
-	hud.mostrar(modo)
+	partida = ComboioPartida.new()
+	_montar_carros()
+	_montar_pecas()
+	_montar_jogador()
+	partida.entrar(JOGADOR, TIME_A)
+	partida.entrar(MARCADOR_TIME_B, TIME_B)
+	partida.atualizar_posicao(JOGADOR, _posicao_jogador())
+	partida.atualizar_posicao(MARCADOR_TIME_B, _base_do_time_b())
+	partida.iniciar(carros[TIME_A], carros[TIME_B])
+	_montar_interface()
 
 
 func _process(delta: float) -> void:
 	if partida.fase == ComboioPartida.Fase.ENCERRADA:
 		_mostrar_fim()
-	partida.atualizar_posicao(JOGADOR, caminhao.global_position)   # o jogador está dentro do caminhão
+	partida.atualizar_posicao(JOGADOR, _posicao_jogador())
 	partida.avancar(delta)
-	if modo == ComboioHud.Modo.CAMINHAO:
-		_aplicar_caminhao()
-	else:
-		_aplicar_drone()
-		_checar_drone()
-	_atualizar_camera(delta)
-	hud.atualizar_caminhao(_estado_caminhao())
-	hud.atualizar_drone(_estado_drone())
+	if em_carro:
+		if modo == ComboioHud.Modo.CAMINHAO:
+			_aplicar_caminhao()
+		else:
+			_aplicar_drone()
+			_checar_drone()
+		_atualizar_camera(delta)
+		hud_carro.atualizar_caminhao(_estado_carro())
+		hud_carro.atualizar_drone(_estado_drone())
+	carros[TIME_B].dirigir(0.0, 0.0, 1.0)     # o carro do time B fica parado, com o freio puxado
+	_atualizar_minimapa()
+	if _aviso_t > 0.0:
+		_aviso_t -= delta
+		if _aviso_t <= 0.0:
+			aviso.visible = false
 
 
-# ---------- entrada (botões e analógicos do HUD; os testes chamam estas funções direto) ----------
+# ---------- entrada (botões do HUD; os testes chamam estas funções direto) ----------
 
-func pressionar_acao(id: String) -> void:
+## Botões do personagem a pé: pegar, instalar e entrar. Os outros são do Player (o HUD os repassa).
+func acao_a_pe(id: String) -> void:
 	match id:
-		"ligar":
-			_ligar_ou_desligar()
 		"pegar":
 			_pegar()
 		"instalar":
 			_instalar()
+		"entrar":
+			_entrar()
+
+
+## Botões do carro: ligar, reparar, drone, detonar, voltar, sair.
+func pressionar_acao(id: String) -> void:
+	match id:
+		"ligar":
+			_ligar_ou_desligar()
 		"reparar":
 			_tentar_reparo()
 		"drone":
@@ -89,13 +111,15 @@ func pressionar_acao(id: String) -> void:
 			_detonar()
 		"voltar":
 			_voltar()
+		"sair":
+			_sair()
 		"menu":
 			get_tree().change_scene_to_file(LOBBY)
 
 
 func soltar_acao(id: String) -> void:
-	if id == "reparar" and is_instance_valid(caminhao):
-		caminhao.parar_reparo()
+	if id == "reparar" and is_instance_valid(meu_carro()):
+		meu_carro().parar_reparo()
 
 
 func definir_analogico(id: String, valor: Vector2) -> void:
@@ -118,124 +142,253 @@ func _montar_luz_e_ceu() -> void:
 	add_child(ambiente)
 
 
-func _montar_caminhao() -> void:
-	var base: Vector2 = G.BASE_A
-	var para_cidade := ComboioPartida.ZONA_EXTRACAO - Vector3(base.x, 0.0, base.y)
-	caminhao = ComboioVeiculo.new()
-	caminhao.construir()
-	caminhao.rotation.y = atan2(para_cidade.x, para_cidade.z)   # a frente (+Z) aponta para a cidade abandonada
-	caminhao.position = Vector3(base.x, cenario.terreno.altura_em(base.x, base.y) + 0.6, base.y)
-	add_child(caminhao)
-	for par in PECAS_INICIAIS:
+## Um carro por base, cada um de frente para a base inimiga.
+func _montar_carros() -> void:
+	for time in ComboioPartida.TIMES:
+		var origem: Vector2 = ComboioPartida.base_do_time(time)
+		var destino: Vector2 = ComboioPartida.base_inimiga(time)
+		var direcao := destino - origem
+		var c := ComboioVeiculo.new()
+		c.construir()
+		c.rotation.y = atan2(direcao.x, direcao.y)
+		c.position = Vector3(origem.x, cenario.terreno.altura_em(origem.x, origem.y) + 0.6, origem.y)
+		add_child(c)
+		carros.append(c)
+
+
+## As cinco peças, nas posições sorteadas com a semente (nunca na pista, nas bases, na cidade nem no rio).
+func _montar_pecas() -> void:
+	var g: ComboioTerrenoGerador = cenario.terreno.gerador
+	for par in ComboioPartida.sortear_pecas(SEMENTE, g):
 		var p := ComboioPeca.new()
 		p.construir(par[0])
 		add_child(p)
-		var pos := caminhao.to_global(par[1])
-		p.global_position = Vector3(pos.x, cenario.terreno.altura_em(pos.x, pos.z) + 0.5, pos.z)
-		caminhao.ejetadas.append(p)
+		var xz: Vector2 = par[1]
+		p.global_position = Vector3(xz.x, cenario.terreno.altura_em(xz.x, xz.y) + 0.5, xz.y)
+		partida.adicionar_peca(p)
+		pecas.append(p)
 
 
-func _montar_partida() -> void:
-	var base_b: Vector2 = G.BASE_B
-	partida = ComboioPartida.new()
-	partida.entrar(JOGADOR, 0)
-	partida.entrar(MARCADOR_TIME_B, 1)
-	partida.atualizar_posicao(JOGADOR, caminhao.global_position)
-	partida.atualizar_posicao(MARCADOR_TIME_B, Vector3(base_b.x, cenario.terreno.altura_em(base_b.x, base_b.y), base_b.y))
-	partida.iniciar(caminhao)
+func _montar_jogador() -> void:
+	player = PLAYER_SCENE.instantiate() as Player
+	add_child(player)
+	player.global_position = _ponto_ao_lado_do_carro(carros[TIME_A], Vector3(-3.0, 0.0, 0.0))
+	_col_camada = player.collision_layer
+	_col_mascara = player.collision_mask
+	player.cam_rig.camera.make_current()
 
 
-# ---------- comandos do caminhão ----------
+func _montar_interface() -> void:
+	var camada := CanvasLayer.new()
+	add_child(camada)
+	hud_pe = Hud.new()
+	hud_pe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_pe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camada.add_child(hud_pe)
+	hud_pe.bind(player)
+	hud_pe.set_squad([])
+	hud_pe.so_botoes(BOTOES_A_PE)
+	hud_pe.button_changed.connect(_botao_a_pe)
+	hud_carro = ComboioHud.new()
+	hud_carro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	camada.add_child(hud_carro)
+	hud_carro.acao_pressionada.connect(pressionar_acao)
+	hud_carro.acao_solta.connect(soltar_acao)
+	hud_carro.analogico_mudou.connect(definir_analogico)
+	_cam = Camera3D.new()
+	_cam.fov = 70.0
+	add_child(_cam)
+	minimapa = ComboioMinimapa.new()
+	minimapa.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	camada.add_child(minimapa)
+	aviso = Label.new()
+	aviso.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	aviso.offset_top = 150.0
+	aviso.offset_left = -320.0
+	aviso.offset_right = 320.0
+	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	aviso.add_theme_font_size_override("font_size", 26)
+	aviso.add_theme_color_override("font_color", Color(1.0, 0.95, 0.7))
+	aviso.visible = false
+	camada.add_child(aviso)
+	_trocar_para_a_pe()
 
-func _aplicar_caminhao() -> void:
-	if partida.fase != ComboioPartida.Fase.EM_JOGO:
-		caminhao.dirigir(0.0, 0.0, 1.0)   # partida acabada: o caminhão para
-		return
-	var v: Vector2 = _analogicos.get("principal", Vector2.ZERO)
-	caminhao.dirigir(maxf(v.y, 0.0), SINAL_VOLANTE * v.x, maxf(-v.y, 0.0))
+
+func _botao_a_pe(id: String, down: bool) -> void:
+	if down:
+		acao_a_pe(id)
 
 
-func _ligar_ou_desligar() -> void:
-	if caminhao.estado == ComboioVeiculo.Estado.DESTRUIDO:
-		hud.mostrar_aviso("Caminhão destruído")
-		return
-	if caminhao.estado == ComboioVeiculo.Estado.LIGADO or caminhao.estado == ComboioVeiculo.Estado.LIGANDO:
-		caminhao.desligar()
-		hud.mostrar_aviso("Motor desligado: dá para reparar e instalar peças")
-		return
-	if not caminhao.tem_pecas_obrigatorias():
-		hud.mostrar_aviso("Faltam peças: %s" % _pecas_faltando())
-		return
-	if partida.ligar(JOGADOR):
-		hud.mostrar_aviso("Ligando... 1,5 s")
-	else:
-		hud.mostrar_aviso("Não foi possível ligar")
-
-
-func _pecas_faltando() -> String:
-	var faltam := PackedStringArray()
-	for nome in ComboioVeiculo.PECAS_OBRIGATORIAS:
-		if not caminhao.pecas.has(nome):
-			faltam.append(nome)
-	return ", ".join(faltam)
-
+# ---------- a pé: pegar, instalar, entrar e sair ----------
 
 func _pegar() -> void:
 	var carregada := partida.peca_carregada(JOGADOR)
 	if carregada != "":
-		hud.mostrar_aviso("Já carrega: %s. Instale no caminhão" % carregada)
+		_avisar("Já carrega: %s. Instale no carro da sua base" % carregada)
 		return
 	var mais_perto: ComboioPeca = null
 	var menor := INF
-	for p in caminhao.ejetadas:
-		var d := p.global_position.distance_to(caminhao.global_position)
+	for p in partida.pecas_soltas:
+		var d: float = (p as ComboioPeca).global_position.distance_to(player.global_position)
 		if d < menor:
 			menor = d
 			mais_perto = p
 	if mais_perto == null or menor > ComboioPartida.ALCANCE_PEGAR:
-		hud.mostrar_aviso("Nenhuma peça a menos de %.1f m" % ComboioPartida.ALCANCE_PEGAR)
+		_avisar("Nenhuma peça a menos de %.1f m" % ComboioPartida.ALCANCE_PEGAR)
 		return
 	if partida.pegar_peca(JOGADOR, mais_perto):
-		hud.mostrar_aviso("Pegou: %s" % mais_perto.nome)
+		_avisar("Pegou: %s" % mais_perto.nome)
 	else:
-		hud.mostrar_aviso("Não foi possível pegar")
+		_avisar("Não foi possível pegar")
 
 
 func _instalar() -> void:
 	var carregada := partida.peca_carregada(JOGADOR)
 	if carregada == "":
-		hud.mostrar_aviso("Nenhuma peça na mão: pegue uma antes")
+		_avisar("Nenhuma peça na mão: pegue uma antes")
 		return
-	if caminhao.estado != ComboioVeiculo.Estado.DESLIGADO:
-		hud.mostrar_aviso("Desligue o motor para instalar")
+	if partida.time_do_carro == TIME_B:
+		_avisar("As peças já foram para o carro do time B")
+		return
+	var carro := carros[TIME_A] as ComboioVeiculo
+	if player.global_position.distance_to(carro.global_position) > ComboioPartida.ALCANCE_CARRO:
+		_avisar("Chegue perto do carro (%.1f m)" % ComboioPartida.ALCANCE_CARRO)
+		return
+	if carro.estado != ComboioVeiculo.Estado.DESLIGADO:
+		_avisar("Desligue o motor para instalar")
 		return
 	if partida.instalar(JOGADOR):
-		hud.mostrar_aviso("Instalou: %s" % carregada)
+		_avisar("Instalou: %s (%d de %d)" % [carregada, carro.pecas.size(), ComboioPartida.NUM_PECAS])
 	else:
-		hud.mostrar_aviso("Já há %s instalada" % carregada)
+		_avisar("Não foi possível instalar")
+
+
+## O personagem anda até a porta e some dentro do carro. Só o carro do próprio time.
+func _entrar() -> void:
+	if entrando or em_carro:
+		return
+	var carro := meu_carro()
+	if player.global_position.distance_to(carro.global_position) > DISTANCIA_ENTRAR:
+		_avisar("Chegue perto da porta do carro")
+		return
+	entrando = true
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	var t := create_tween()
+	t.tween_property(player, "global_position", carro.porta_motorista(), TEMPO_ENTRAR)
+	t.finished.connect(_terminou_de_entrar)
+
+
+func _terminou_de_entrar() -> void:
+	entrando = false
+	_trocar_para_carro()
+
+
+func _sair() -> void:
+	if not em_carro:
+		return
+	var carro := meu_carro()
+	if carro.velocidade() > LIMITE_PARADO:
+		_avisar("Pare o carro para sair")
+		return
+	var fora := carro.to_global(SAIDA_CARRO)
+	player.global_position = Vector3(fora.x, cenario.terreno.altura_em(fora.x, fora.z) + 1.0, fora.z)
+	_trocar_para_a_pe()
+	_avisar("Saiu do carro")
+
+
+func _trocar_para_a_pe() -> void:
+	em_carro = false
+	player.visible = true
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.collision_layer = _col_camada
+	player.collision_mask = _col_mascara
+	player.cam_rig.camera.make_current()
+	hud_carro.process_mode = Node.PROCESS_MODE_DISABLED
+	hud_carro.visible = false
+	hud_pe.process_mode = Node.PROCESS_MODE_INHERIT
+	hud_pe.visible = true
+
+
+func _trocar_para_carro() -> void:
+	em_carro = true
+	player.visible = false
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	hud_pe.process_mode = Node.PROCESS_MODE_DISABLED
+	hud_pe.visible = false
+	hud_carro.process_mode = Node.PROCESS_MODE_INHERIT
+	hud_carro.visible = true
+	modo = ComboioHud.Modo.CAMINHAO
+	hud_carro.mostrar(modo)
+	_cam.make_current()
+	_cam_pronta = false
+
+
+# ---------- carro: ligar, reparar, comandos ----------
+
+func meu_carro() -> ComboioVeiculo:
+	return carros[TIME_A] as ComboioVeiculo
+
+
+func _aplicar_caminhao() -> void:
+	var carro := meu_carro()
+	if partida.fase != ComboioPartida.Fase.EM_JOGO:
+		carro.dirigir(0.0, 0.0, 1.0)   # partida acabada: o carro para
+		return
+	var v: Vector2 = _analogicos.get("principal", Vector2.ZERO)
+	carro.dirigir(maxf(v.y, 0.0), SINAL_VOLANTE * v.x, maxf(-v.y, 0.0))
+
+
+func _ligar_ou_desligar() -> void:
+	var carro := meu_carro()
+	if carro.estado == ComboioVeiculo.Estado.DESTRUIDO:
+		_avisar("Carro destruído")
+		return
+	if carro.estado == ComboioVeiculo.Estado.LIGADO or carro.estado == ComboioVeiculo.Estado.LIGANDO:
+		carro.desligar()
+		_avisar("Motor desligado: dá para reparar")
+		return
+	if not carro.tem_pecas_obrigatorias():
+		_avisar("Faltam peças: %s" % _pecas_faltando())
+		return
+	if partida.ligar(JOGADOR):
+		_avisar("Ligando... 1,5 s")
+	else:
+		_avisar("Não foi possível ligar")
+
+
+func _pecas_faltando() -> String:
+	var faltam := PackedStringArray()
+	for nome in ComboioVeiculo.PECAS_OBRIGATORIAS:
+		if not meu_carro().pecas.has(nome):
+			faltam.append(nome)
+	return ", ".join(faltam)
 
 
 func _tentar_reparo() -> void:
+	var carro := meu_carro()
 	var zona := _zona_mais_danificada()
 	if zona < 0:
-		hud.mostrar_aviso("Nada a reparar")
+		_avisar("Nada a reparar")
 		return
-	if caminhao.estado == ComboioVeiculo.Estado.LIGADO or caminhao.estado == ComboioVeiculo.Estado.LIGANDO:
-		hud.mostrar_aviso("Desligue o motor para reparar")
-	elif caminhao.velocidade() >= ComboioVeiculo.VELOC_REPARO_MAX:
-		hud.mostrar_aviso("Pare o caminhão para reparar")
-	elif caminhao.iniciar_reparo(zona):
-		hud.mostrar_aviso("Reparando: segure o botão")
+	if carro.estado == ComboioVeiculo.Estado.LIGADO or carro.estado == ComboioVeiculo.Estado.LIGANDO:
+		_avisar("Desligue o motor para reparar")
+	elif carro.velocidade() >= ComboioVeiculo.VELOC_REPARO_MAX:
+		_avisar("Pare o carro para reparar")
+	elif carro.iniciar_reparo(zona):
+		_avisar("Reparando: segure o botão")
 	else:
-		hud.mostrar_aviso("Não foi possível reparar agora")
+		_avisar("Não foi possível reparar agora")
 
 
 func _zona_mais_danificada() -> int:
+	var carro := meu_carro()
 	var pior := -1
 	var menor := ComboioVeiculo.VIDA_ZONA
-	for i in caminhao.vida.size():
-		if caminhao.vida[i] < menor:
-			menor = caminhao.vida[i]
+	for i in carro.vida.size():
+		if carro.vida[i] < menor:
+			menor = carro.vida[i]
 			pior = i
 	return pior
 
@@ -244,19 +397,19 @@ func _zona_mais_danificada() -> int:
 
 func _lancar_drone() -> void:
 	if drone != null:
-		hud.mostrar_aviso("O drone já está no ar" if drone.tem_controle() else "O drone está caindo")
+		_avisar("O drone já está no ar" if drone.tem_controle() else "O drone está caindo")
 		return
 	if not partida.lancar_drone(JOGADOR):
-		hud.mostrar_aviso("Drone já usado nesta partida")
+		_avisar("Drone já usado nesta partida")
 		return
 	drone = ComboioDrone.new()
 	drone.construir()
 	add_child(drone)
-	drone.global_position = caminhao.global_position + Vector3(0.0, ALTURA_DRONE, 0.0)
+	drone.global_position = meu_carro().global_position + Vector3(0.0, ALTURA_DRONE, 0.0)
 	drone.explodiu.connect(_drone_explodiu)
 	drone.vinculo_perdido.connect(_drone_sem_sinal)
 	_trocar_modo(ComboioHud.Modo.DRONE)
-	hud.mostrar_aviso("Drone no ar: bateria de 60 s")
+	_avisar("Drone no ar: bateria de 60 s")
 
 
 func _aplicar_drone() -> void:
@@ -264,12 +417,12 @@ func _aplicar_drone() -> void:
 		return
 	var esq: Vector2 = _analogicos.get("acelerador", Vector2.ZERO)
 	var dir: Vector2 = _analogicos.get("atitude", Vector2.ZERO)
-	drone.dirigir(esq.y, SINAL_GUINADA * esq.x, SINAL_ARFAGEM * dir.y, SINAL_ROLAGEM * dir.x)
+	drone.dirigir(esq.y, -esq.x, -dir.y, dir.x)
 
 
 func _checar_drone() -> void:
 	if drone != null and not drone.tem_controle():
-		hud.mostrar_aviso("Sem controle: o drone cai")
+		_avisar("Sem controle: o drone cai")
 		_trocar_modo(ComboioHud.Modo.CAMINHAO)
 
 
@@ -283,17 +436,17 @@ func _voltar() -> void:
 	if modo != ComboioHud.Modo.DRONE:
 		return
 	_trocar_modo(ComboioHud.Modo.CAMINHAO)
-	hud.mostrar_aviso("Controle no caminhão" + (" · o drone segue no ar" if drone != null else ""))
+	_avisar("Controle no carro" + (" · o drone segue no ar" if drone != null else ""))
 
 
 func _drone_explodiu(_centro: Vector3) -> void:
 	_soltar_drone()
 	_trocar_modo(ComboioHud.Modo.CAMINHAO)
-	hud.mostrar_aviso("Drone explodiu")
+	_avisar("Drone explodiu")
 
 
 func _drone_sem_sinal() -> void:
-	hud.mostrar_aviso("Sinal perdido: o drone cai")
+	_avisar("Sinal perdido: o drone cai")
 	_trocar_modo(ComboioHud.Modo.CAMINHAO)
 
 
@@ -305,25 +458,26 @@ func _soltar_drone() -> void:
 
 func _trocar_modo(novo: int) -> void:
 	modo = novo
-	hud.mostrar(novo)
+	hud_carro.mostrar(novo)
 	if novo == ComboioHud.Modo.DRONE and drone != null:
 		drone.camera.make_current()
 	else:
 		_cam.make_current()
 
 
-# ---------- câmera, fim e estado para a interface ----------
+# ---------- câmera, fim, avisos e estado para a interface ----------
 
 func _atualizar_camera(delta: float) -> void:
 	if modo != ComboioHud.Modo.CAMINHAO:
 		return
-	var alvo := caminhao.global_transform * CAMERA_ATRAS
+	var carro := meu_carro()
+	var alvo := carro.global_transform * CAMERA_ATRAS
 	if not _cam_pronta:
 		_cam.global_position = alvo
 		_cam_pronta = true
 	else:
 		_cam.global_position = _cam.global_position.lerp(alvo, minf(1.0, VELOCIDADE_CAMERA * delta))
-	_cam.look_at(caminhao.global_position + Vector3(0.0, 1.2, 0.0), Vector3.UP)
+	_cam.look_at(carro.global_position + Vector3(0.0, 1.2, 0.0), Vector3.UP)
 
 
 func _mostrar_fim() -> void:
@@ -332,26 +486,64 @@ func _mostrar_fim() -> void:
 	_fim_mostrado = true
 	var texto := "Tempo esgotado: empate"
 	if partida.vencedor == TIME_A:
-		texto = "EXTRAÇÃO! O time A venceu"
+		texto = "CHEGOU À BASE B! O time A venceu"
 	elif partida.vencedor == TIME_B:
 		texto = "O time B venceu"
-	hud.mostrar_fim(texto)
+	_avisar(texto, 1.0e9)
+	if em_carro:
+		hud_carro.mostrar_fim(texto)
 
 
-func _estado_caminhao() -> Dictionary:
-	var p := caminhao.global_position
-	var longe := Vector2(p.x - ComboioPartida.ZONA_EXTRACAO.x, p.z - ComboioPartida.ZONA_EXTRACAO.z).length()
+func _avisar(texto: String, tempo: float = 3.0) -> void:
+	aviso.text = texto
+	aviso.visible = true
+	_aviso_t = tempo
+
+
+func _posicao_jogador() -> Vector3:
+	return meu_carro().global_position if em_carro else player.global_position
+
+
+func _base_do_time_b() -> Vector3:
+	var b: Vector2 = ComboioPartida.base_do_time(TIME_B)
+	return Vector3(b.x, cenario.terreno.altura_em(b.x, b.y), b.y)
+
+
+func _ponto_ao_lado_do_carro(carro: ComboioVeiculo, local: Vector3) -> Vector3:
+	var p := carro.to_global(local)
+	return Vector3(p.x, cenario.terreno.altura_em(p.x, p.z) + 1.0, p.z)
+
+
+func _atualizar_minimapa() -> void:
+	var bases := []
+	for time in ComboioPartida.TIMES:
+		var b: Vector2 = ComboioPartida.base_do_time(time)
+		bases.append({"pos": b, "cor": COR_TIME[time], "rotulo": "AB"[time]})
+	var carros_mapa := []
+	for time in carros.size():
+		var c: ComboioVeiculo = carros[time]
+		carros_mapa.append({"pos": Vector2(c.global_position.x, c.global_position.z), "cor": COR_TIME[time], "rumo": c.rotation.y})
+	var p := _posicao_jogador()
+	var jogadores := [{"pos": Vector2(p.x, p.z), "cor": COR_TIME[TIME_A], "local": true}]
+	minimapa.atualizar(bases, carros_mapa, jogadores)
+
+
+func _estado_carro() -> Dictionary:
+	var carro := meu_carro()
+	var p := carro.global_position
+	var alvo: Vector2 = ComboioPartida.base_inimiga(TIME_A)
+	var longe := Vector2(p.x - alvo.x, p.z - alvo.y).length()
 	return {
-		"estado": caminhao.estado,
-		"ligado": caminhao.estado == ComboioVeiculo.Estado.LIGADO or caminhao.estado == ComboioVeiculo.Estado.LIGANDO,
-		"velocidade": caminhao.velocidade(),
-		"pecas": caminhao.pecas.duplicate(),
-		"vida": caminhao.vida.duplicate(),
-		"reparando": caminhao.zona_reparo,
+		"estado": carro.estado,
+		"ligado": carro.estado == ComboioVeiculo.Estado.LIGADO or carro.estado == ComboioVeiculo.Estado.LIGANDO,
+		"velocidade": carro.velocidade(),
+		"pecas": carro.pecas.duplicate(),
+		"vida": carro.vida.duplicate(),
+		"reparando": carro.zona_reparo,
 		"carregando": partida.peca_carregada(JOGADOR),
 		"tempo_restante": ComboioPartida.TEMPO_PARTIDA - partida.tempo,
 		"distancia_zona": longe,
-		"na_zona": longe <= ComboioPartida.RAIO_EXTRACAO,
+		"na_zona": longe <= ComboioPartida.RAIO_CHEGADA,
 	}
 
 

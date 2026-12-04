@@ -82,8 +82,8 @@ func _run() -> void:
 	var lay_d := ComboioHud.layout(DRONE, telas[0])
 	var botoes_c: Array = lay_c["botoes"].keys()
 	var botoes_d: Array = lay_d["botoes"].keys()
-	_check("caminhão tem LIGAR, DRONE, PEGAR, INSTALAR e REPARAR", botoes_c.has("ligar") and botoes_c.has("drone") and botoes_c.has("pegar") and botoes_c.has("instalar") and botoes_c.has("reparar"), str(botoes_c))
-	_check("drone tem DETONAR e VOLTAR, e nenhum botão do caminhão", botoes_d.has("detonar") and botoes_d.has("voltar") and not botoes_d.has("ligar") and not botoes_d.has("pegar"), str(botoes_d))
+	_check("carro tem LIGAR, DRONE, SAIR e REPARAR (pegar e instalar são a pé, no HUD do personagem)", botoes_c.has("ligar") and botoes_c.has("drone") and botoes_c.has("sair") and botoes_c.has("reparar") and not botoes_c.has("pegar") and not botoes_c.has("instalar"), str(botoes_c))
+	_check("drone tem DETONAR e VOLTAR, e nenhum botão do carro", botoes_d.has("detonar") and botoes_d.has("voltar") and not botoes_d.has("ligar") and not botoes_d.has("sair"), str(botoes_d))
 	_check("caminhão tem 1 analógico (dirigir); drone tem 2 (acelerador e atitude)", (lay_c["analogicos"] as Dictionary).size() == 1 and (lay_d["analogicos"] as Dictionary).size() == 2)
 
 	# 4) HUD: toques viram sinais, e o drone e o caminhão desenham sem erro
@@ -124,10 +124,10 @@ func _run() -> void:
 	pressionados.clear()
 	soltos.clear()
 	hud.tocar(2, centro_dir, true)
-	hud.tocar(3, l["botoes"]["pegar"]["centro"], true)
-	_check("multitoque: analógico e botão funcionam ao mesmo tempo", pressionados == ["pegar"], str(pressionados))
+	hud.tocar(3, l["botoes"]["sair"]["centro"], true)
+	_check("multitoque: analógico e botão funcionam ao mesmo tempo", pressionados == ["sair"], str(pressionados))
 	hud.tocar(2, centro_dir, false)
-	hud.tocar(3, l["botoes"]["pegar"]["centro"], false)
+	hud.tocar(3, l["botoes"]["sair"]["centro"], false)
 
 	# troca para o drone: os toques agora são os do drone
 	hud.mostrar(DRONE)

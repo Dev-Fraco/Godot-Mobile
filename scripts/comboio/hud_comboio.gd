@@ -20,8 +20,8 @@ const COR_TEXTO := Color(0.96, 0.96, 0.96)
 const COR_APAGADA := Color(0.6, 0.6, 0.62)
 const COR_FUNDO := Color(0.03, 0.035, 0.04, 0.72)
 const NOMES_ZONAS := ["FRENTE · BAT", "TRASEIRA · COMB", "ESQUERDA · BOB", "DIREITA"]   # mesma ordem de ComboioVeiculo.Zona
-const PECAS_CHIPS := [["bateria", "BAT"], ["bobina", "BOB"], ["combustivel", "COMB"]]
-const ROTULOS := {"drone": "DRONE", "pegar": "PEGAR", "instalar": "INSTALAR", "reparar": "REPARAR", "detonar": "DETONAR", "voltar": "VOLTAR"}
+const PECAS_CHIPS := [["bateria", "BAT"], ["bobina", "BOB"], ["combustivel", "COMB"], ["alternador", "ALT"], ["radiador", "RAD"]]
+const ROTULOS := {"drone": "DRONE", "sair": "SAIR", "reparar": "REPARAR", "detonar": "DETONAR", "voltar": "VOLTAR"}
 const TEMPO_AVISO := 3.0
 
 var modo: int = Modo.CAMINHAO
@@ -183,8 +183,7 @@ static func layout(novo_modo: int, tela: Vector2) -> Dictionary:
 		"botoes": {
 			"ligar": {"centro": Vector2(0.93 * w, 0.50 * h), "raio": r},
 			"drone": {"centro": Vector2(0.80 * w, 0.50 * h), "raio": r},
-			"pegar": {"centro": Vector2(0.93 * w, 0.72 * h), "raio": r},
-			"instalar": {"centro": Vector2(0.80 * w, 0.72 * h), "raio": r},
+			"sair": {"centro": Vector2(0.93 * w, 0.72 * h), "raio": r},
 			"reparar": {"centro": Vector2(0.80 * w, 0.90 * h), "raio": r},
 		},
 	}
@@ -258,7 +257,7 @@ func _desenhar_caminhao() -> void:
 	for i in PECAS_CHIPS.size():
 		var nome: String = PECAS_CHIPS[i][0]
 		var ok := instaladas.has(nome)
-		var r := Rect2(x + i * 0.066 * w, p.position.y + 0.225 * h, 0.06 * w, 0.03 * h)
+		var r := Rect2(x + i * 0.043 * w, p.position.y + 0.225 * h, 0.039 * w, 0.03 * h)
 		draw_rect(r, _cor_a(COR_OK, 0.8) if ok else _cor_a(COR_ALERTA, 0.5), ok)
 		_texto_no_centro_rect(PECAS_CHIPS[i][1], r, _f(0.024), COR_TEXTO if ok else COR_APAGADA)
 
@@ -270,16 +269,16 @@ func _desenhar_caminhao() -> void:
 	_texto_no_centro(texto_tempo(float(_c.get("tempo_restante", 0.0))), cx, t.position.y + 0.14 * h, _f(0.075), COR_TEXTO)
 	var na_zona := bool(_c.get("na_zona", false))
 	var ligado := bool(_c.get("ligado", false))
-	var linha := "EXTRAÇÃO a %s" % texto_distancia(float(_c.get("distancia_zona", 0.0)))
+	var linha := "BASE INIMIGA a %s" % texto_distancia(float(_c.get("distancia_zona", 0.0)))
 	var cor_linha := COR_TEXTO
 	if na_zona and estado == ComboioVeiculo.Estado.LIGADO:
-		linha = "NA ZONA · motor ligado: vence!"
+		linha = "NA BASE INIMIGA · motor ligado: vence!"
 		cor_linha = COR_OK
 	elif na_zona:
-		linha = "NA ZONA · ligue o motor"
+		linha = "NA BASE INIMIGA · ligue o motor"
 		cor_linha = COR_CAMINHAO
 	elif ligado:
-		linha = "motor ligado · leve à zona"
+		linha = "motor ligado · leve à base inimiga"
 	_texto_no_centro(linha, cx, t.position.y + 0.19 * h, _f(0.03), cor_linha)
 
 	# vida das zonas

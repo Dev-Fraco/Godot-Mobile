@@ -67,6 +67,9 @@ func _area_livre(x: float, z: float, g: ComboioTerrenoGerador) -> bool:
 		return false
 	if absf(z - G.TUNEL_Z) < 9.0 and x > 110.0 and x < 230.0:
 		return false
+	# nada de árvore no acostamento da estrada (o traçado da estrada é ComboioEstrada.PONTOS)
+	if ComboioEstrada.perto(p, ComboioEstrada.METADE_LARGURA + ComboioEstrada.ACOSTAMENTO + 4.0):
+		return false
 	return true
 
 

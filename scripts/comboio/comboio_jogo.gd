@@ -29,6 +29,7 @@ var carros: Array = []                  # [carro do time A (base A), carro do ti
 var pecas: Array = []                   # ComboioPeca espalhadas no mapa (a lista viva fica em partida.pecas_soltas)
 var partida: ComboioPartida
 var drone: ComboioDrone
+var _video: ColorRect                    # vídeo analógico do drone: chuvisco e piscadas quando o sinal cai
 var player: Player
 var hud_carro: ComboioHud               # painel e comandos do carro
 var hud_pe: Hud                         # controles do personagem a pé (os mesmos do treinamento)
@@ -68,6 +69,9 @@ func _process(delta: float) -> void:
 		_mostrar_fim()
 	partida.atualizar_posicao(JOGADOR, _posicao_jogador())
 	partida.avancar(delta)
+	if drone != null and is_instance_valid(drone):
+		drone.atualizar_radio(_posicao_jogador() + Vector3.UP * 1.5, delta)   # o controle fica na altura da cabeça
+	_atualizar_video()
 	if em_carro:
 		if modo == ComboioHud.Modo.CAMINHAO:
 			_aplicar_caminhao()
@@ -179,6 +183,18 @@ func _montar_jogador() -> void:
 
 
 func _montar_interface() -> void:
+	# vídeo analógico do drone: camada 0, entre a imagem 3D e a HUD (camada 1)
+	var camada_video := CanvasLayer.new()
+	camada_video.layer = 0
+	add_child(camada_video)
+	_video = ColorRect.new()
+	_video.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/video_analogico.gdshader")
+	_video.material = material
+	_video.visible = false
+	camada_video.add_child(_video)
 	var camada := CanvasLayer.new()
 	add_child(camada)
 	hud_pe = Hud.new()
@@ -409,7 +425,7 @@ func _lancar_drone() -> void:
 	drone.explodiu.connect(_drone_explodiu)
 	drone.vinculo_perdido.connect(_drone_sem_sinal)
 	_trocar_modo(ComboioHud.Modo.DRONE)
-	_avisar("Drone no ar: bateria de 60 s")
+	_avisar("Drone no ar · canal 5.8 GHz")
 
 
 func _aplicar_drone() -> void:
@@ -448,6 +464,21 @@ func _drone_explodiu(_centro: Vector3) -> void:
 func _drone_sem_sinal() -> void:
 	_avisar("Sinal perdido: o drone cai")
 	_trocar_modo(ComboioHud.Modo.CAMINHAO)
+
+
+## Vídeo analógico: aparece no modo drone. Com sinal bom quase não se nota; com sinal fraco entra o chuvisco, e sem
+## sinal a imagem vira chuvisco de vez.
+func _atualizar_video() -> void:
+	var ativo := modo == ComboioHud.Modo.DRONE and drone != null and is_instance_valid(drone)
+	_video.visible = ativo
+	if not ativo:
+		return
+	var mat := _video.material as ShaderMaterial
+	var s := drone.sinal
+	mat.set_shader_parameter("ruido", clampf((0.8 - s) * 1.5, 0.0, 1.0))
+	mat.set_shader_parameter("falha_p", 1.0 if s < 0.05 else clampf((0.5 - s) * 1.6, 0.0, 1.0))
+	mat.set_shader_parameter("tremor", clampf((0.6 - s) * 2.0, 0.0, 1.0))
+	mat.set_shader_parameter("tempo", Time.get_ticks_msec() / 1000.0)
 
 
 func _soltar_drone() -> void:
@@ -555,6 +586,9 @@ func _estado_drone() -> Dictionary:
 		"no_ar": true,
 		"bateria": drone.bateria,
 		"bateria_total": ComboioDrone.BATERIA_TOTAL,
+		"sinal": drone.sinal,
+		"obstruido": drone.obstruido,
+		"bateria_infinita": drone.bateria_infinita,
 		"vinculo": drone.vinculo,
 		"vinculo_total": ComboioDrone.VIDA_VINCULO,
 		"altitude": p.y - cenario.terreno.altura_em(p.x, p.z),

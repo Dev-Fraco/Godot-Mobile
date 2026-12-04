@@ -12,6 +12,14 @@ signal vinculo_perdido
 const BATERIA_TOTAL := 60.0
 const MASSA := 1.2
 const VIDA_VINCULO := 30.0
+## Teste: a bateria não descarrega (o drone fica no ar o tempo que for preciso). Mude para false para a regra de 60 s.
+const BATERIA_INFINITA_PADRAO := true
+## Enlace de vídeo 5.8 GHz: sinal cheio até SINAL_BOM_M do controle, zero a partir de SINAL_LIMITE_M. Atrás de terreno ou
+## prédio o sinal cai a FATOR_OBSTRUIDO. Sem sinal por TEMPO_SEM_SINAL_QUEDA segundos, o drone perde o controle e cai.
+const SINAL_BOM_M := 120.0
+const SINAL_LIMITE_M := 320.0
+const FATOR_OBSTRUIDO := 0.35
+const TEMPO_SEM_SINAL_QUEDA := 3.0
 const VELOC_GIRO := 4.0            # rad/s com o comando de giro no máximo
 const LIMIAR_IMPACTO := 3.0        # m/s no choque que detona a carga
 const FORCA_EXPLOSAO := 60.0
@@ -20,8 +28,13 @@ const RAIO_PADRAO := 3.0
 
 var raio_explosao := RAIO_PADRAO
 var bateria := BATERIA_TOTAL
+var bateria_infinita := BATERIA_INFINITA_PADRAO
 var vinculo := VIDA_VINCULO
+var sinal := 1.0                   # qualidade do enlace de vídeo, de 0 a 1 (atualizada por atualizar_radio)
+var obstruido := false             # há terreno ou prédio entre o controle e o drone
 var camera: Camera3D
+var _sem_sinal_t := 0.0
+var _caiu_sem_sinal := false
 
 var _explodido := false
 var _acel := 0.0
@@ -69,7 +82,8 @@ func _physics_process(delta: float) -> void:
 	if _detonar_pendente:
 		detonar()
 		return
-	bateria = maxf(0.0, bateria - delta)
+	if not bateria_infinita:
+		bateria = maxf(0.0, bateria - delta)
 	if not tem_controle():
 		return
 	# empuxo no eixo do drone; 0 de acelerador é o peso exato, então ele paira
@@ -87,7 +101,31 @@ func dirigir(acel: float, guinada: float, arfagem: float, rolagem: float) -> voi
 
 
 func tem_controle() -> bool:
-	return not _explodido and bateria > 0.0 and vinculo > 0.0
+	return not _explodido and (bateria_infinita or bateria > 0.0) and vinculo > 0.0 and not _caiu_sem_sinal
+
+
+## Qualidade do enlace de vídeo a partir da posição do controle (origem). Cai com a distância e cai mais ainda se há
+## terreno ou prédio entre os dois. Sem sinal por TEMPO_SEM_SINAL_QUEDA segundos seguidos, o controle se perde (o drone
+## cai e não responde mais). Chamar a cada quadro de física.
+func atualizar_radio(origem: Vector3, delta: float) -> void:
+	if _explodido:
+		return
+	var d := global_position.distance_to(origem)
+	var q := clampf((SINAL_LIMITE_M - d) / (SINAL_LIMITE_M - SINAL_BOM_M), 0.0, 1.0)
+	var consulta := PhysicsRayQueryParameters3D.create(origem, global_position)
+	consulta.collision_mask = 1
+	consulta.exclude = [get_rid()]
+	obstruido = not get_world_3d().direct_space_state.intersect_ray(consulta).is_empty()
+	if obstruido:
+		q *= FATOR_OBSTRUIDO
+	sinal = q
+	if sinal < 0.05:
+		_sem_sinal_t += delta
+		if _sem_sinal_t >= TEMPO_SEM_SINAL_QUEDA and not _caiu_sem_sinal:
+			_caiu_sem_sinal = true
+			vinculo_perdido.emit()
+	else:
+		_sem_sinal_t = 0.0
 
 
 ## Dano vindo de explosões e tiros: reduz a vida do vínculo de controle.

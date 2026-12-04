@@ -36,6 +36,7 @@ const SLOT_ESQUERDA := 0   # slots da HUD (armas longas): esquerda e meio
 const SLOT_MEIO := 1
 const SLOT_DIREITA := 2    # slot da pistola
 const FATOR_CORRIDA_SEM_ARMA := 1.2  # corrida 20% mais rápida sem arma
+const STEP_HEIGHT := 0.3            # m: degrau que o personagem sobe sem pular (os degraus da cidade têm 0,2 m)
 
 var weapons: Array = []           # 3 slots da HUD: [0] esquerda (arma), [1] meio (arma), [2] direita (pistola); null = vazio
 var weapon: WeaponConfig = null   # arma na mão (o topo da HUD); o PUNHO é um WeaponConfig como os outros
@@ -223,7 +224,17 @@ func _physics_process(delta: float) -> void:
 			if not (aim_on or fire_held):
 				body_yaw = atan2(-wish.x, -wish.z)
 	jump_pending = false
+	var andar := Vector3(velocity.x, 0.0, velocity.z) * delta   # o que o personagem quis andar neste quadro
 	move_and_slide()
+	# escada: uma parede baixa barrou o andar no chão; tenta subir o degrau e seguir em frente
+	var subiu := false
+	if not no_ar and is_on_wall() and andar.length() > 0.0005:
+		subiu = _tentar_subir_degrau(andar, delta)
+	# CORRER sem analógico para ao bater de frente numa superfície: o boneco volta a ficar parado (não corre preso nela)
+	if not subiu and auto_run and is_on_wall() and Vector2(-sin(body_yaw), -cos(body_yaw)).dot(Vector2(wish.x, wish.z)) > 0.7:
+		cancelar_corrida()
+		velocity.x = 0.0
+		velocity.z = 0.0
 
 	# corpo: segue o movimento; ao mirar ou atirar, gira para a direção da mira
 	var facing := body_yaw
@@ -248,6 +259,33 @@ func _physics_process(delta: float) -> void:
 		_gatilho_t += delta
 		_try_fire()
 	stats_changed.emit()
+
+
+## Sobe um degrau. Se o andar foi barrado por uma parede baixa, sobe STEP_HEIGHT (ou até o teto), anda o mesmo trecho e
+## desce até o chão do degrau. Só aceita um chão quase plano (normal quase vertical): parede e rampa íngreme não contam.
+## Devolve true se subiu; nesse caso restaura a velocidade horizontal, para a corrida seguir pela escada.
+func _tentar_subir_degrau(andar: Vector3, delta: float) -> bool:
+	var xf0 := global_transform
+	var sobe := Vector3.UP * STEP_HEIGHT
+	var col := KinematicCollision3D.new()
+	if test_move(xf0, sobe, col):
+		sobe = col.get_travel()          # teto baixo: sobe só o que dá
+	var xf1 := xf0.translated(sobe)
+	if test_move(xf1, andar):            # ainda bate depois de subir: a parede é alta demais, não é degrau
+		return false
+	var xf2 := xf1.translated(andar)
+	if not test_move(xf2, Vector3.DOWN * (STEP_HEIGHT + 0.05), col):
+		return false                     # sem chão embaixo: não é degrau
+	if col.get_normal().y < 0.5:
+		return false                     # parede (normal horizontal) ou rampa muito inclinada; a quina do degrau dá ~0,6
+	var alvo := xf2.translated(col.get_travel())
+	var subida := alvo.origin.y - xf0.origin.y
+	if subida <= 0.001 or subida > STEP_HEIGHT + 0.001:
+		return false
+	global_transform = alvo
+	velocity.x = andar.x / delta
+	velocity.z = andar.z / delta
+	return true
 
 
 # ---------- entrada vinda do HUD ----------

@@ -1,22 +1,36 @@
 class_name ComboioVegetacao
 extends Node3D
-## Vegetação do Comboio Fantasma: árvores (tronco e copa), arbustos, pedras e troncos caídos, cada tipo num único
-## MultiMeshInstance3D (uma chamada de desenho por tipo). Árvores e arbustos são só decoração, sem colisão. As árvores
+## Vegetação do Comboio Fantasma. Árvores realistas (Searsia lucida, Poly Haven, CC0): cada árvore é um nó com o modelo
+## (LOD automático do Godot), um tronco com colisão de cilindro e folhas que balançam com o vento. Arbustos, pedras e
+## troncos caídos ficam num único MultiMeshInstance3D por tipo (uma chamada de desenho por tipo), sem colisão. As árvores
 ## se juntam em manchas de floresta (ruído próprio). Nada nasce na cidade, nas bases, no leito do rio nem na faixa da
 ## passagem coberta.
 
 const G = preload("res://scripts/comboio/terreno_gerador.gd")
 const CIDADE := Vector2(330.0, 300.0)   # igual a ComboioCidade.CENTRO (o teste confere)
 const PASSO := 3.5                      # célula de amostragem (m)
+const CENA_ARVORE := "res://assets/vegetacao/arvores_realistas/searsia_lucida_arvores.gltf"
+const SHADER_VENTO := "res://shaders/vento_folhas.gdshader"
+const TEXTURA_FOLHAS := "res://assets/vegetacao/arvores_realistas/textures/searsia_lucida_diff_1k.jpg"
+const MASCARA_FOLHAS := "res://assets/vegetacao/arvores_realistas/textures/searsia_lucida_alpha_1k.png"
+# Três variantes do recorte do modelo (ordem e, f, g). No modelo têm de 0,7 a 1,0 m de altura; a escala leva a cerca de
+# 5 m. TRIANGULOS_VARIANTE é a soma de todas as superfícies de cada uma (LOD0).
+const ESCALA_VARIANTE := [5.0, 6.5, 6.3]
+const TRIANGULOS_VARIANTE := [27701, 7232, 6302]
+const RAIO_TRONCO := 0.16               # m, colisão do tronco
+const ALTURA_TRONCO := 2.6              # m, colisão do tronco, a partir do chão
+const FRACAO_DENSIDADE := 0.35          # as realistas são ~35% da densidade das antigas (829), ~235 no total
 
 var posicoes_arvores := PackedVector3Array()
 var contagem: Dictionary = {}
+## Uma raiz por árvore realista (com o modelo e o tronco) e os triângulos de cada uma, para o corte por qualidade.
+var arvores: Array[Node3D] = []
+var triangulos_arvore: Array[int] = []
 
 var _rng := RandomNumberGenerator.new()
-var _tronco_t: Array[Transform3D] = []
-var _tronco_c: Array[Color] = []
-var _copa_t: Array[Transform3D] = []
-var _copa_c: Array[Color] = []
+var _arv_t: Array[Transform3D] = []
+var _arv_v: Array[int] = []
+var _arv_s: Array[float] = []
 var _arb_t: Array[Transform3D] = []
 var _arb_c: Array[Color] = []
 var _pedra_t: Array[Transform3D] = []
@@ -44,7 +58,7 @@ func construir(terreno: ComboioTerreno, semente: int = 77) -> void:
 			var gz: float = terreno.altura_em(x, z + 1.0) - h
 			var inclinacao: float = sqrt(gx * gx + gz * gz)
 			var mancha: float = smoothstep(-0.15, 0.35, floresta.get_noise_2d(x, z))
-			if inclinacao < 0.5 and _rng.randf() < 0.02 + 0.33 * mancha:
+			if inclinacao < 0.5 and _rng.randf() < (0.02 + 0.33 * mancha) * FRACAO_DENSIDADE:
 				_arvore(x, h, z)
 			if inclinacao < 0.6 and _rng.randf() < 0.06:
 				_arbusto(x, h, z)
@@ -74,13 +88,11 @@ func _area_livre(x: float, z: float, g: ComboioTerrenoGerador) -> bool:
 
 
 func _arvore(x: float, h: float, z: float) -> void:
-	var s: float = _rng.randf_range(0.8, 1.35)
-	var base := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s))
-	_tronco_t.append(Transform3D(base, Vector3(x, h + 1.7 * s, z)))
-	_tronco_c.append(Color.WHITE)
-	_copa_t.append(Transform3D(base, Vector3(x, h + 4.4 * s, z)))
-	var tom: float = _rng.randf_range(0.7, 1.05)
-	_copa_c.append(Color(tom * 0.85, tom, tom * 0.7))
+	var variante: int = _rng.randi_range(0, ESCALA_VARIANTE.size() - 1)
+	var s: float = _rng.randf_range(0.85, 1.15)
+	_arv_t.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(x, h, z)))
+	_arv_v.append(variante)
+	_arv_s.append(float(ESCALA_VARIANTE[variante]) * s)
 	posicoes_arvores.append(Vector3(x, h, z))
 
 
@@ -109,17 +121,6 @@ func _tora(x: float, h: float, z: float) -> void:
 
 
 func _montar() -> void:
-	var m_tronco := CylinderMesh.new()
-	m_tronco.top_radius = 0.22
-	m_tronco.bottom_radius = 0.32
-	m_tronco.height = 3.4
-	m_tronco.radial_segments = 16
-	m_tronco.rings = 2
-	var m_copa := SphereMesh.new()
-	m_copa.radius = 1.7
-	m_copa.height = 3.0
-	m_copa.radial_segments = 20
-	m_copa.rings = 12
 	var m_arb := SphereMesh.new()
 	m_arb.radius = 0.8
 	m_arb.height = 1.1
@@ -136,11 +137,66 @@ func _montar() -> void:
 	m_tora.height = 3.6
 	m_tora.radial_segments = 14
 	m_tora.rings = 1
-	_multimesh(m_tronco, _tronco_t, _tronco_c, _material(Color(0.36, 0.25, 0.15), 0.9), "Troncos")
-	_multimesh(m_copa, _copa_t, _copa_c, _material(Color(0.22, 0.42, 0.16), 0.85), "Copas")
 	_multimesh(m_arb, _arb_t, _arb_c, _material(Color(0.2, 0.36, 0.14), 0.9), "Arbustos")
 	_multimesh(m_pedra, _pedra_t, _pedra_c, _material(Color(0.44, 0.42, 0.39), 0.95), "Pedras")
 	_multimesh(m_tora, _tora_t, _tora_c, _material(Color(0.33, 0.23, 0.14), 0.9), "Toras")
+	_montar_arvores()
+
+
+func _montar_arvores() -> void:
+	contagem["Arvores"] = _arv_t.size()
+	if _arv_t.is_empty():
+		return
+	var cena := load(CENA_ARVORE) as PackedScene
+	var folhas := _material_folhas()
+	var grupo := Node3D.new()
+	grupo.name = "Arvores"
+	add_child(grupo)
+	for k in _arv_t.size():
+		var v: int = _arv_v[k]
+		var modelo := _instanciar_variante(cena, v)
+		modelo.name = "Modelo"
+		modelo.scale = Vector3.ONE * _arv_s[k]
+		# folhas e galhos recebem o vento; o tronco mantém o material importado
+		for s in modelo.mesh.get_surface_count():
+			var mat: Material = modelo.get_active_material(s)
+			if mat != null and (mat.resource_name.ends_with("_leaves") or mat.resource_name.ends_with("_twigs")):
+				modelo.set_surface_override_material(s, folhas)
+		var arvore := Node3D.new()
+		arvore.name = "Arvore%d" % k
+		arvore.transform = _arv_t[k]
+		arvore.add_child(modelo)
+		var corpo := StaticBody3D.new()
+		corpo.name = "Tronco"
+		var forma := CollisionShape3D.new()
+		var cilindro := CylinderShape3D.new()
+		cilindro.radius = RAIO_TRONCO
+		cilindro.height = ALTURA_TRONCO
+		forma.shape = cilindro
+		forma.position = Vector3(0.0, ALTURA_TRONCO * 0.5, 0.0)
+		corpo.add_child(forma)
+		arvore.add_child(corpo)
+		grupo.add_child(arvore)
+		arvores.append(arvore)
+		triangulos_arvore.append(int(TRIANGULOS_VARIANTE[v]))
+
+
+## Instancia o recorte (as três variantes estão no mesmo arquivo) e fica só com a malha da variante v.
+static func _instanciar_variante(cena: PackedScene, v: int) -> MeshInstance3D:
+	var todo := cena.instantiate() as Node3D
+	var escolhido := todo.get_child(v) as MeshInstance3D
+	todo.remove_child(escolhido)
+	escolhido.owner = null
+	todo.free()
+	return escolhido
+
+
+func _material_folhas() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load(SHADER_VENTO) as Shader
+	mat.set_shader_parameter("textura_cor", load(TEXTURA_FOLHAS))
+	mat.set_shader_parameter("mascara_folha", load(MASCARA_FOLHAS))
+	return mat
 
 
 func _multimesh(malha: Mesh, transformacoes: Array[Transform3D], cores: Array[Color], mat: Material, nome: String) -> void:

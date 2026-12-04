@@ -21,6 +21,11 @@ signal explodiu(centro: Vector3)
 signal reparo_interrompido(zona: int)
 
 const MODELO := "res://assets/veiculos/suv_kenney.glb"
+# Textura CC0 (Poly Haven, Blue Metal Plate) na carroceria. Projeção triplanar: as UVs do modelo apontam para uma paleta
+# pequena, então a textura seria esticada. As rodas mantêm o material original.
+const TEXTURA_CARROCERIA := "res://assets/texturas/chapa_azul/blue_metal_plate_diff_1k.jpg"
+const NORMAL_CARROCERIA := "res://assets/texturas/chapa_azul/blue_metal_plate_nor_gl_1k.jpg"
+const ESCALA_TEXTURA_CARROCERIA := 0.6   # repetições por metro, no triplanar
 # O modelo tem 2,7 unidades de comprimento e 1,5 de largura. Com 1,35 ele fica com cerca de 3,6 m de comprimento e
 # 2 m de largura, perto de um jipe. A roda do modelo tem 0,6 unidade: 0,81 m de diâmetro.
 const ESCALA_MODELO := 1.35
@@ -98,6 +103,9 @@ func construir() -> void:
 	modelo = (load(MODELO) as PackedScene).instantiate() as Node3D
 	modelo.scale = Vector3.ONE * ESCALA_MODELO
 	add_child(modelo)
+	var carroceria := modelo.find_child("body", true, false) as MeshInstance3D
+	if carroceria != null:
+		carroceria.material_override = _material_carroceria()
 	# colisão: a caixa do corpo, na escala do modelo
 	var forma := CollisionShape3D.new()
 	var caixa := BoxShape3D.new()
@@ -115,6 +123,18 @@ func construir() -> void:
 		_soltar_dono(no)   # o dono do modelo (a cena do GLB) não pode ficar: a roda agora é filha do carro
 		add_child(no)
 		rodas.append({"no": no, "fixacao": fixacao, "direcao": par[1], "base": base, "giro": 0.0, "contato": false})
+
+
+func _material_carroceria() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(TEXTURA_CARROCERIA) as Texture2D
+	mat.normal_enabled = true
+	mat.normal_texture = load(NORMAL_CARROCERIA) as Texture2D
+	mat.metallic = 0.35
+	mat.roughness = 0.5
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3.ONE * ESCALA_TEXTURA_CARROCERIA
+	return mat
 
 
 func _soltar_dono(n: Node) -> void:

@@ -19,6 +19,8 @@ TESTES=(
 	comboio_qualidade_test
 	comboio_hud_test
 	comboio_jogo_test
+	player_movimento_test
+	comboio_vegetacao_realista_test
 )
 
 FALHAS=0

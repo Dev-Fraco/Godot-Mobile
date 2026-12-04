@@ -24,6 +24,13 @@ static func aplicar(cen: ComboioCenario, nivel: int, viewport: Viewport) -> void
 			mmi.multimesh.visible_instance_count = int(ceil(mmi.multimesh.instance_count * FRACAO_VEGETACAO[i]))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if SOMBRAS[i] \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# árvores realistas: as primeiras da lista ficam visíveis (o colisor fica, o corte é só visual)
+	var arvores := cen.vegetacao.arvores
+	var mostrar := ceili(arvores.size() * FRACAO_VEGETACAO[i])
+	for k in arvores.size():
+		arvores[k].visible = k < mostrar
+		(arvores[k].get_node("Modelo") as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+			if SOMBRAS[i] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if viewport != null:
 		viewport.scaling_3d_scale = ESCALA_RENDER[i]
 
@@ -34,6 +41,9 @@ static func instancias_visiveis(cen: ComboioCenario) -> int:
 	for no in cen.vegetacao.get_children():
 		if no is MultiMeshInstance3D:
 			n += _visiveis(no as MultiMeshInstance3D)
+	for a in cen.vegetacao.arvores:
+		if a.visible:
+			n += 1
 	return n
 
 
@@ -44,6 +54,9 @@ static func triangulos_visiveis(cen: ComboioCenario) -> int:
 		if no is MultiMeshInstance3D:
 			var mmi := no as MultiMeshInstance3D
 			total += _triangulos_do_modelo(mmi.multimesh.mesh) * _visiveis(mmi)
+	for k in cen.vegetacao.arvores.size():
+		if cen.vegetacao.arvores[k].visible:
+			total += cen.vegetacao.triangulos_arvore[k]
 	return total
 
 

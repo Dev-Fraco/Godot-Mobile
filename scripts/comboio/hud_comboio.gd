@@ -325,32 +325,43 @@ func _desenhar_drone() -> void:
 	var bateria := float(_d.get("bateria", 0.0))
 	var bateria_total := maxf(0.001, float(_d.get("bateria_total", 60.0)))
 	var frac := clampf(bateria / bateria_total, 0.0, 1.0)
-	var cb := Vector2(0.09 * w, 0.17 * h)
-	var rb := 0.085 * h
-	draw_arc(cb, rb, 0.0, TAU, 48, _cor_a(cor, 0.25), 7.0)
-	draw_arc(cb, rb, -PI * 0.5, -PI * 0.5 + TAU * frac, 48, cor if frac > 0.25 else COR_ALERTA, 7.0)
-	_texto_no_centro("%d s" % ceili(bateria), cb.x, cb.y + 0.015 * h, _f(0.04), COR_TEXTO)
-	_texto_no_centro("BATERIA", cb.x, cb.y + rb + 0.05 * h, _f(0.028), cor)
+	# bateria: ícone com a carga em porcentagem (no lugar do cronômetro de segundos)
+	var bx := 0.035 * w
+	var by := 0.11 * h
+	var bw := 0.12 * w
+	var bh := 0.06 * h
+	draw_rect(Rect2(bx, by, bw, bh), _cor_a(cor, 0.6), false, 2.0)
+	draw_rect(Rect2(bx + bw, by + bh * 0.3, 0.008 * w, bh * 0.4), _cor_a(cor, 0.6), true)
+	var cor_bateria := cor if frac > 0.25 else COR_ALERTA
+	draw_rect(Rect2(bx + 4.0, by + 4.0, (bw - 8.0) * frac, bh - 8.0), cor_bateria, true)
+	_texto(Vector2(bx, by + bh + 0.04 * h), "BATERIA %d%%" % roundi(frac * 100.0), _f(0.03), cor_bateria)
 
-	# sinal (vínculo) à direita, em barra fina
+	# sinal do enlace de vídeo (5.8 GHz): quatro barras que caem com a distância e com obstáculos; vínculo embaixo
+	var sinal := clampf(float(_d.get("sinal", 1.0)), 0.0, 1.0)
 	var vinculo := float(_d.get("vinculo", 0.0))
 	var vinculo_total := maxf(0.001, float(_d.get("vinculo_total", 30.0)))
 	var s := Rect2(0.74 * w, 0.03 * h, 0.24 * w, 0.15 * h)
 	draw_rect(s, _cor_a(cor, 0.35), false, 2.0)
-	_texto(Vector2(s.position.x + 0.015 * w, s.position.y + 0.05 * h), "SINAL", _f(0.03), cor)
-	var fs := clampf(vinculo / vinculo_total, 0.0, 1.0)
-	var barra_s := Rect2(s.position.x + 0.015 * w, s.position.y + 0.07 * h, 0.21 * w, 0.02 * h)
-	draw_rect(barra_s, Color(0.0, 0.0, 0.0, 0.5), true)
-	draw_rect(Rect2(barra_s.position, Vector2(barra_s.size.x * fs, barra_s.size.y)), cor if fs > 0.33 else COR_ALERTA, true)
-	_texto(Vector2(s.position.x + 0.015 * w, s.position.y + 0.11 * h), "%d/%d" % [roundi(vinculo), roundi(vinculo_total)], _f(0.026), COR_TEXTO)
+	_texto(Vector2(s.position.x + 0.015 * w, s.position.y + 0.05 * h), "5.8 GHz · CH 1", _f(0.03), cor)
+	var cor_sinal := cor if sinal >= 0.35 else COR_ALERTA
+	for i in 4:
+		var barra_x := s.position.x + (0.015 + i * 0.03) * w
+		var altura := (0.03 + i * 0.012) * h
+		var base_y := s.position.y + 0.14 * h
+		var acesa := sinal >= (i + 0.5) * 0.25
+		draw_rect(Rect2(barra_x, base_y - altura, 0.02 * w, altura), cor_sinal if acesa else _cor_a(cor, 0.2), true)
+	_texto(Vector2(s.position.x + 0.13 * w, s.position.y + 0.14 * h), "%d%%" % roundi(sinal * 100.0), _f(0.03), COR_TEXTO)
+	_texto(Vector2(s.position.x, s.position.y + s.size.y + 0.03 * h), "VÍNCULO %d/%d" % [roundi(vinculo), roundi(vinculo_total)], _f(0.026), COR_TEXTO)
 
 	# altitude, velocidade, carga
 	var alt := float(_d.get("altitude", 0.0))
 	var vel := float(_d.get("velocidade", 0.0))
 	_texto_no_centro("ALTURA %.1f m · VELOCIDADE %.1f m/s" % [alt, vel], 0.5 * w, 0.07 * h, _f(0.032), cor)
 	_texto_no_centro("CARGA de %.0f m de raio" % float(_d.get("raio", 3.0)), 0.5 * w, 0.115 * h, _f(0.026), _cor_a(cor, 0.8))
+	if float(_d.get("sinal", 1.0)) < 0.05:
+		_texto_no_centro("SEM SINAL", 0.5 * w, 0.2 * h, _f(0.05), COR_ALERTA)
 	if not bool(_d.get("controle", true)):
-		_texto_no_centro("SEM CONTROLE", 0.5 * w, 0.2 * h, _f(0.05), COR_ALERTA)
+		_texto_no_centro("SEM CONTROLE", 0.5 * w, 0.26 * h, _f(0.05), COR_ALERTA)
 
 	# analógicos e botões
 	var lay := layout(Modo.DRONE, size)

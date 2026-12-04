@@ -1,0 +1,2 @@
+Textura: Blue Metal Plate (Poly Haven, https://polyhaven.com/a/blue_metal_plate)
+Licença: CC0 1.0 (domínio público). Arquivos usados: diffuse 1k e normal OpenGL 1k, em JPG.

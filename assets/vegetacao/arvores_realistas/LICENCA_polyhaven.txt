@@ -1,0 +1,3 @@
+Modelo: Searsia Lucida (Poly Haven, https://polyhaven.com/a/searsia_lucida). Recorte de três variantes (LOD0) em
+searsia_lucida_arvores.gltf, com as texturas 1k da pasta textures/.
+Licença: CC0 1.0 (domínio público).

@@ -10,6 +10,45 @@ Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboi
 
 Data: 2026-12-04. Pedido do usuário: personagens a pé em vez de um caminhão controlado por tela; duas bases com um carro quebrado cada; cinco peças para um carro só; um carro 3D real, grátis e CC0, com suspensão, rodas giratórias e entrada no carro; e uma estrada de asfalto plana até a base.
 
+**Rodada seguinte (2026-12-04): escada, parede, drone, rádio, carro e árvores**
+
+- **Escada.** O personagem sobe degraus de até 0,3 m (`player.gd`). Teste com escada de cinco degraus de 0,2 m e plataforma de 1 m.
+- **Parede.** A corrida automática para ao bater de frente numa parede, e o personagem deixa de correr "de costas".
+- **Drone para teste.** Uso infinito e bateria que não descarrega (`USO_INFINITO_PADRAO` e `BATERIA_INFINITA_PADRAO` em `true`). Com as flags em `false`, valem as regras: um drone por jogador por partida e 60 s de bateria.
+- **Rádio de 5.8 GHz.** Sinal cheio até 120 m do controle e zero a partir de 320 m; 35% atrás de terreno ou tronco. Sem sinal por 3 s, o drone perde o controle e cai. Vídeo analógico em `shaders/video_analogico.gdshader`, com chuvisco e falhas conforme o sinal, e "SEM SINAL" com sinal zero. O HUD mostra a bateria em % no lugar do timer.
+- **Carro.** Carroceria com textura CC0 (Poly Haven, Blue Metal Plate, em `assets/texturas/chapa_azul/`), projeção triplanar; as rodas mantêm o material original.
+- **Árvores.** Searsia lucida (Poly Haven, CC0), em `assets/vegetacao/arvores_realistas/`. O modelo original tinha 17,9 MB e sete variantes, com até 113 mil triângulos cada; o recorte usado tem três variantes, 1,9 MB e 41 mil triângulos, escaladas para cerca de 5 m. São 227 árvores em nós individuais com LOD automático (MultiMesh não tem LOD), cada uma com tronco de colisão em cilindro e folhas e galhos com vento (`shaders/vento_folhas.gdshader`). O pinheiro (`pine_sapling_small`) foi baixado e descartado: cerca de 130 mil triângulos por árvore.
+- **Qualidade.** O corte de vegetação agora controla as árvores individuais. No Ultra, a soma dos triângulos LOD0 das árvores visíveis dá 3,2 milhões; o LOD reduz isso a distância, mas não foi medido em aparelho.
+- **Capturas (Xvfb, não é aparelho).** Ficaram fora do projeto: `res://build` era importado pelo Godot e inflava o APK em cerca de 10 MB.
+
+**Testes desta rodada**
+
+Suíte `tests/comboio_suite.sh`: 12 de 12 passaram, sem erro de script.
+
+| Teste | Resultado |
+|---|---|
+| `comboio_terreno_test` | 13/13 |
+| `comboio_cenario_test` | 15/15 |
+| `comboio_estrada_test` | 13/13 |
+| `comboio_veiculo_test` | 9/9 |
+| `comboio_drone_test` | 27/27 |
+| `comboio_partida_test` | 32/32 |
+| `comboio_qualidade_test` | 6/6 |
+| `comboio_hud_test` | 36/36 |
+| `comboio_jogo_test` | 24/24 |
+| `player_movimento_test` (novo na suíte) | 6/6 |
+| `comboio_vegetacao_realista_test` (novo) | 8/8 |
+| `comboio_rede` (três processos) | passou |
+
+**Limites desta rodada**
+
+- Nada foi medido em aparelho: custo das árvores, do vento e do vídeo analógico é desconhecido.
+- Os 3,2 milhões de triângulos do Ultra são um teto (LOD0 de todas as visíveis), não a carga real.
+- Só três variantes de uma espécie, todas com cerca de 5 m. Não há derrubada de árvore.
+- Colisão do drone com árvore detona a carga, como com o terreno.
+
+**APK desta rodada:** `build/prototipo.apk`, 69.917.360 bytes, debug, exportado com `--export-debug`. O APK anterior (67.380.207 bytes) foi exportado antes dessa limpeza; não conferi se ele também levava capturas. O erro "No project icon specified" continua, por ser pré-existente. Não foi instalado nem executado em aparelho.
+
 **O que existe agora**
 
 - **Personagem a pé.** O personagem do treinamento (`Player`, com os mesmos controles e a mesma HUD do 8v8, com os botões PEGAR, INSTALAR e ENTRAR) anda armado pelo mapa. Na tela local, o jogador é o time A.

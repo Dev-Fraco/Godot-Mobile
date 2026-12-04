@@ -80,6 +80,7 @@ func _run() -> void:
 
 	# 2) subir e bateria
 	var y_antes := d1.global_position.y
+	d1.bateria_infinita = false     # a regra de 60 s é testada aqui; o padrão de teste é infinito (ver 5b)
 	var bateria_antes := d1.bateria
 	d1.dirigir(0.5, 0.0, 0.0, 0.0)
 	await _fisica(60)
@@ -100,6 +101,7 @@ func _run() -> void:
 
 	# 4) bateria zerada: perde o controle e cai, mesmo com o acelerador no máximo
 	var d2 := _drone(cen, Vector3(ax + 30.0, y0 + 10.0, az))
+	d2.bateria_infinita = false
 	d2.bateria = 0.3
 	d2.dirigir(1.0, 0.0, 0.0, 0.0)
 	await _fisica(60)
@@ -110,8 +112,9 @@ func _run() -> void:
 	_check("bateria zerada: não sobe e cai", d2.global_position.y < y_zerada,
 		"de %.2f para %.2f m" % [y_zerada, d2.global_position.y])
 
-	# 5) um drone por jogador por partida
+	# 5) um drone por jogador por partida (regra de jogo: uso_infinito = false)
 	var lanc := ComboioLancadorDrone.new()
+	lanc.uso_infinito = false
 	var usou_1 := lanc.registrar_uso(1)
 	var usou_2_de_novo := lanc.registrar_uso(1)
 	var usou_outro := lanc.registrar_uso(2)
@@ -120,6 +123,51 @@ func _run() -> void:
 	_check("um drone por jogador: outro jogador ainda tem o seu", usou_outro and lanc.pode_lancar(3))
 	lanc.reiniciar()
 	_check("um drone por jogador: uma nova partida libera de novo", lanc.pode_lancar(1))
+
+	# 5b) padrão de teste: bateria que não descarrega e uso sem limite de drones
+	var dinf := _drone(cen, Vector3(ax - 30.0, y0 + 10.0, az))
+	_check("padrão de teste: a bateria é infinita e o drone tem controle", dinf.bateria_infinita and dinf.tem_controle())
+	var bateria_cheia := dinf.bateria
+	await _fisica(60)
+	_check("padrão de teste: após 1 s no ar a bateria segue cheia", dinf.bateria == bateria_cheia, "%.2f" % dinf.bateria)
+	var lanc_inf := ComboioLancadorDrone.new()
+	var ok_inf := true
+	for i in 5:
+		ok_inf = ok_inf and lanc_inf.registrar_uso(1)
+	_check("padrão de teste: o mesmo jogador lança o drone cinco vezes", ok_inf and lanc_inf.uso_infinito)
+
+	# 5c) enlace de vídeo 5.8 GHz: sinal cheio perto e sem obstáculo; zero longe; parede corta o sinal; sem sinal por
+	# 3 s, o controle se perde. (Os drones de x = ax - 60 e ax + 10 ficam longe dos outros, para o raio não bater neles.)
+	var dradio := _drone(cen, Vector3(ax - 60.0, y0 + 8.0, az))
+	dradio.atualizar_radio(Vector3(ax - 60.0, y0 + 1.5, az), 1.0 / 60.0)
+	_check("sinal: perto do controle e sem obstáculo, sinal cheio", dradio.sinal > 0.99 and not dradio.obstruido, "sinal %.2f" % dradio.sinal)
+	var longe := Vector3(ax + 340.0, y0 + 1.5, az)
+	var perdeu := [false]
+	dradio.vinculo_perdido.connect(func() -> void: perdeu[0] = true)
+	for i in 120:
+		dradio.atualizar_radio(longe, 1.0 / 60.0)
+		await physics_frame
+	_check("sinal: a 400 m não há sinal, mas o controle aguenta 2 s", dradio.sinal < 0.05 and not perdeu[0] and dradio.tem_controle(),
+		"sinal %.2f" % dradio.sinal)
+	for i in 80:
+		dradio.atualizar_radio(longe, 1.0 / 60.0)
+		await physics_frame
+	_check("sinal: depois de 3 s sem sinal o drone perde o controle", perdeu[0] and not dradio.tem_controle())
+
+	var dparede := _drone(cen, Vector3(ax + 10.0, y0 + 8.0, az))
+	var parede_radio := StaticBody3D.new()
+	var forma_p := CollisionShape3D.new()
+	var caixa_p := BoxShape3D.new()
+	caixa_p.size = Vector3(0.6, 20.0, 20.0)
+	forma_p.shape = caixa_p
+	parede_radio.add_child(forma_p)
+	parede_radio.position = Vector3(ax + 4.0, y0 + 6.0, az)
+	parede_radio.collision_layer = 1
+	cen.add_child(parede_radio)
+	await physics_frame
+	dparede.atualizar_radio(Vector3(ax - 4.0, y0 + 1.5, az), 1.0 / 60.0)
+	_check("sinal: parede entre o controle e o drone corta o sinal",
+		dparede.obstruido and dparede.sinal <= ComboioDrone.FATOR_OBSTRUIDO + 0.01, "sinal %.2f, obstruído %s" % [dparede.sinal, str(dparede.obstruido)])
 
 	# 6) carga: dano linear dentro do raio
 	var d3 := _drone(cen, Vector3(ax, y0 + 1.5, az))

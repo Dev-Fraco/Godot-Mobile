@@ -47,6 +47,7 @@ func _run() -> void:
 	_check("TREINAMENTO entra no campo de tiro", L.caminho_do_modo("treinamento") == "res://scenes/main.tscn")
 	_check("8X8 entra no mapa estilo Dust 2", L.caminho_do_modo("8x8") == "res://scenes/dust2.tscn")
 	_check("modo desconhecido cai no treinamento", L.caminho_do_modo("xyz") == "res://scenes/main.tscn")
+	_check("COMBOIO entra na partida local do Comboio", L.caminho_do_modo("comboio") == "res://scenes/comboio.tscn")
 
 	L.ultimo_modo = "treinamento"
 	_check("JOGAR começa no treinamento", L.ultimo_modo == "treinamento")

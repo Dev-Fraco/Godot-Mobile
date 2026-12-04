@@ -187,6 +187,12 @@ func reparando() -> bool:
 	return zona_reparo >= 0
 
 
+## Solta o reparo em curso (o jogador tirou o dedo do botão). Sem reparo em curso não faz nada.
+func parar_reparo() -> void:
+	if zona_reparo >= 0:
+		_interromper()
+
+
 func aplicar_dano(zona: int, quantidade: float) -> void:
 	if estado == Estado.DESTRUIDO or quantidade <= 0.0:
 		return

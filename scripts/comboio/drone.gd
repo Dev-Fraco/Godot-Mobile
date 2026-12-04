@@ -52,9 +52,10 @@ func construir() -> void:
 	mat.albedo_color = Color(0.15, 0.15, 0.17)
 	malha.material_override = mat
 	add_child(malha)
-	# câmera em primeira pessoa, olhando para a frente do drone (o Godot olha para -Z)
+	# câmera em primeira pessoa, olhando para a frente do drone (o Godot olha para -Z). Fica à frente da caixa do
+	# corpo (face em z = -0.18) e acima dela: de dentro, a face da caixa tomava uma faixa escura da tela.
 	camera = Camera3D.new()
-	camera.position = Vector3(0.0, 0.05, -0.12)
+	camera.position = Vector3(0.0, 0.1, -0.25)
 	camera.fov = 80.0
 	add_child(camera)
 	add_to_group(&"alvo_explosao")

@@ -2,7 +2,7 @@
 
 Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboio` (commit `344e278`).
 
-**Estado em uma frase:** as nove etapas de sistemas estão implementadas e testadas no headless, a rede foi testada com três processos reais, e o APK de debug foi exportado. Não é um jogo pronto: não há inimigos, controles de toque, som, modelos 3D de verdade, nem nenhuma prova de desempenho em aparelho Android. A lista completa do que falta está no item 10 e na tabela de checklist.
+**Estado em uma frase:** as nove etapas de sistemas estão implementadas e testadas no headless, a rede foi testada com três processos reais, há uma HUD de toque para o caminhão e para o drone com uma partida local jogável pelo cartão COMBOIO no lobby, e o APK de debug foi exportado. Não é um jogo pronto: não há inimigos, ataques, som, jogador a pé, modelos 3D de verdade, nem nenhuma prova de desempenho ou de toque em aparelho Android. A lista completa do que falta está no item 10 e na tabela de checklist.
 
 ---
 
@@ -20,10 +20,11 @@ Data: 2026-12-03. Branch local: `teste/godot`. Base: backup `backup/antes-comboi
 | 8. Multiplayer autoritativo | Parcial | ed6495f | Servidor ENet; o cliente só pede e o servidor valida; estado enviado 10 vezes por segundo; limite de passo de 12 m/s; só quem ligou dirige; teste com três processos |
 | 9. Otimização e tiers | Parcial | a1b2e04 | Níveis Baixo, Médio, Alto e Ultra (fração da vegetação, sombra e escala de resolução); medições só em renderização por software |
 | 10. Testes, APK e relatório | Concluída com pendências | último commit de `teste/godot` | `tests/comboio_suite.sh`, APK de debug exportado, este relatório |
+| 11. HUD de toque e partida local | Parcial | ver último commit de `teste/godot` | HUD do caminhão e do drone (`hud_comboio.gd`), analógicos com zona morta (`controle_toque.gd`), partida local ligada à HUD (`comboio_jogo.gd`, `scenes/comboio.tscn`) e cartão COMBOIO no lobby. Toque não testado em aparelho |
 
 ## 2. Arquivos criados
 
-Comparado com o backup `344e278`: **391 arquivos novos, 0 arquivos existentes alterados.**
+Comparado com o backup `344e278`: **391 arquivos novos e nenhum existente alterado até a etapa 10.** Na etapa 11 foram alterados `scripts/lobby.gd` e `tests/lobby_test.gd` (cartão COMBOIO), e acrescentados `scenes/comboio.tscn`, `scripts/comboio/comboio_jogo.gd`, `controle_toque.gd` e `hud_comboio.gd` (com seus `.uid`), e `tests/comboio_hud_test.gd`, `tests/comboio_jogo_test.gd` e `tests/comboio_hud_captura.gd`.
 
 - `addons/zylann.hterrain/`: 330 arquivos (HTerrain, MIT, com `LICENSE.md`).
 - `scripts/comboio/`: 28 arquivos (14 scripts `.gd` e seus `.uid`): `cenario`, `cidade`, `drone`, `explosao`, `lancador_drone`, `partida`, `peca`, `qualidade`, `rede`, `terreno_comboio`, `terreno_gerador`, `tunel`, `vegetacao`, `veiculo`.
@@ -33,7 +34,7 @@ Comparado com o backup `344e278`: **391 arquivos novos, 0 arquivos existentes al
 
 ## 3. Arquivos modificados
 
-Nenhum arquivo que já existia foi modificado. `project.godot`, `export_presets.cfg` e `.gitignore` estão iguais ao backup.
+Na etapa 10 nenhum arquivo que já existia foi modificado. Na etapa 11 foram modificados `scripts/lobby.gd` (lista de modos e cartão COMBOIO) e `tests/lobby_test.gd` (um teste a mais para o modo comboio). Dentro dos arquivos do Comboio, mudaram também `drone.gd` (câmera em primeira pessoa), `partida.gd` (consulta da peça carregada, usada pela HUD) e `veiculo.gd` (soltar o reparo quando o jogador tira o dedo). `project.godot`, `export_presets.cfg` e `.gitignore` continuam iguais ao backup.
 
 ## 4. Repositórios baixados
 
@@ -102,10 +103,12 @@ Todos rodados nesta etapa, em 2026-12-03, pelo runner `tests/comboio_suite.sh`:
 | `comboio_drone_test` | headless | 20/20 |
 | `comboio_partida_test` | headless | 18/18 (depois de remover avisos de RID vazado ao sair) |
 | `comboio_qualidade_test` | headless | 6/6 |
+| `comboio_hud_test` | headless | 36/36 (formatação, analógico, layout das duas telas, sinais dos toques) |
+| `comboio_jogo_test` | headless | 25/25 (partida local: peças, ignição, direção, freio, drone, reparo e vitória) |
 | `comboio_rede.sh` | três processos: servidor e dois clientes, em 127.0.0.1 | Passou. Cliente A: 10 verificações OK, 0 falhas. Cliente B: 8 verificações OK, 0 falhas. Servidor: vencedor = time A, placar {0: 1, 1: 0} |
 | Importação do projeto inteiro | `--headless --import` | Saída 0, sem erro de script |
 
-Resultado do runner: **TODOS OS TESTES PASSARAM**, e nenhum log tem `SCRIPT ERROR` ou `Parse Error`.
+Resultado do runner na etapa 11: **TODOS OS TESTES PASSARAM** (oito testes headless, mais a rede com três processos), e nenhum log tem `SCRIPT ERROR` ou `Parse Error`. O `lobby_test` também passou (12 verificações). A etapa 10 tinha seis testes headless; os dois novos são da HUD e da partida local.
 
 Correção feita nesta etapa: o teste da partida terminava com RIDs vazados (avisos de saída do Godot). Agora libera a cena e o caminhão que estava fora da árvore. O teste continua com 18/18 e sem avisos.
 
@@ -131,7 +134,7 @@ Leitura honesta:
 - **Alto e Ultra são idênticos hoje.** Os dois usam a mesma fração de vegetação (100%), a mesma sombra e a mesma escala de resolução (1,0). O Ultra não acrescenta nada. Isso é uma lacuna, não um recurso.
 - **Chamadas de desenho em torno de 450** em todos os níveis: a vegetação são 5 chamadas, e o resto vem das caixas da cidade (cada caixa é um nó) e do terreno.
 - **Rede:** nenhuma medição. Só foi testada em localhost, sem latência nem perda de pacotes.
-- **APK:** 64 MB (63.965.001 bytes), versão 0.1.0, pacote `com.devfraco.prototipo`, modo debug.
+- **APK:** 67 MB (67.284.763 bytes) na etapa 11, versão 0.1.0, pacote `com.devfraco.prototipo`, modo debug. A tabela acima é da etapa 9, medida antes da HUD; a HUD nova não foi medida em desempenho.
 
 ## 10. Problemas que ainda precisam de atenção
 
@@ -139,7 +142,7 @@ Leitura honesta:
 
 | Item | Estado |
 |---|---|
-| Veículo dirigível | Feito no teste (volante e acelerador por código). Sem controle de toque |
+| Veículo dirigível | Feito: teste por código e controle de toque (analógico) na HUD |
 | Dano acumulado | Feito (4 zonas de dano) |
 | Explosão | Feito (raio, dano linear, cobertura) |
 | Peças ejetadas | Feito |
@@ -149,8 +152,8 @@ Leitura honesta:
 | Extração e vitória imediata | Feito no servidor (teste de três processos) |
 | Drone: um uso por jogador por partida | Feito |
 | Drone: bateria de 60 s | Feito |
-| Drone: câmera FPV | Feita em código. Não verificada visualmente |
-| Drone: controle mobile | **Não feito** |
+| Drone: câmera FPV | Feita. Capturada no Xvfb sem a faixa escura do corpo; não verificada em aparelho |
+| Drone: controle mobile | Feito na HUD (analógicos de acelerador e atitude, DETONAR, VOLTAR). Toque real não testado |
 | Drone: som de hélices | **Não feito** |
 | Drone: explosão | Feita |
 | Drone: dano letal na área para inimigos | **Não testável**: não há inimigos |
@@ -161,12 +164,13 @@ Leitura honesta:
 | Multiplayer: autoridade do servidor | Parcial: o servidor valida comandos, mas **não simula o movimento**. A posição é a que o cliente informa, limitada a 12 m/s |
 | Multiplayer: sem duplicação de itens | Parcial: uma peça por vez por jogador, testado com dois jogadores |
 | Multiplayer: sem divergência crítica de física | **Não testado** |
-| Controles mobile | **Não feito** |
+| Controles mobile | HUD de toque para caminhão e drone, com analógicos e botões. Testada por código e por captura; toque real em aparelho não testado |
 | Desempenho medido | Parcial: só renderização por software |
-| Exportação Android testada | Parcial: o APK foi gerado, mas **não foi instalado nem executado** em aparelho |
+| Exportação Android testada | Parcial: o APK foi gerado de novo na etapa 11 e contém os scripts e a cena do Comboio, mas **não foi instalado nem executado** em aparelho |
 
 ### Jogo e mapa
 
+- **Partida local (etapa 11)**: o jogador não anda a pé: fica sempre dentro do caminhão e só pega peça a até 2,5 m dele. O time B existe nas regras, mas não tem jogadores. O JOGAR do lobby ainda entra no último modo escolhido (começa em treinamento). Quando o vínculo do drone acaba, ele cai e pode explodir se bater rápido.
 - **Não há ataques nem inimigos.** O prompt pede que as equipes "enfrentem ataques". Isso não foi feito.
 - **Sem som**: nem de hélice, nem de explosão, nem áudio espacial.
 - **Visual**: o "mapa realista" hoje é terreno procedural com prédios e árvores de caixas e cilindros. Não há modelos, texturas de prédio nem revisão visual. Só há capturas automáticas.
@@ -199,8 +203,8 @@ Leitura honesta:
 
 ### Git e entrega
 
-- **Nada foi enviado (push).** O trabalho está só localmente, na branch `teste/godot`.
-- Há uma divergência a decidir: as instruções da sessão indicam a branch `ccr-dfbe53e0-sfag3m`, e o `origin` configurado é `Dev-Fraco/Godot-Mobile`, não o repositório `jogo-caminhoes` citado. Não enviei para nenhum dos dois sem confirmação.
+- **Enviado.** A branch `teste/godot` foi enviada para `origin` (`Dev-Fraco/Godot-Mobile`), a pedido do usuário, como avanço direto de `344e278` até `0d1becc`. A etapa 11 está no último commit da branch.
+- A sessão tem como branch de desenvolvimento `ccr-dfbe53e0-sfag3m`, do repositório `Dev-Fraco/Jogo-caminhoes`. Esse repositório não recebeu nada: o envio foi para `teste/godot` do `Dev-Fraco/Godot-Mobile`, conforme o pedido.
 - Nenhum pull request foi criado.
 
 ---

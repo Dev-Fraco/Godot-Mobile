@@ -16,6 +16,8 @@ TESTES=(
 	comboio_drone_test
 	comboio_partida_test
 	comboio_qualidade_test
+	comboio_hud_test
+	comboio_jogo_test
 )
 
 FALHAS=0

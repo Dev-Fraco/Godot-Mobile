@@ -1,11 +1,13 @@
 extends Control
-## Lobby: a primeira tela do jogo. Dois modos: TREINAMENTO (campo de tiro, scenes/main.tscn) e 8X8 (mapa estilo
-## Dust 2, scenes/dust2.tscn). O JOGAR entra no último modo escolhido (começa em treinamento). Os outros botões
+## Lobby: a primeira tela do jogo. Três modos: TREINAMENTO (campo de tiro, scenes/main.tscn), 8X8 (mapa estilo
+## Dust 2, scenes/dust2.tscn) e COMBOIO (caminhão e drone no celular, scenes/comboio.tscn). O JOGAR entra no último
+## modo escolhido (começa em treinamento). Os outros botões
 ## já estão no layout, mas ainda não têm função: mostram "em breve".
 
 const MODOS := {
 	"treinamento": "res://scenes/main.tscn",
 	"8x8": "res://scenes/dust2.tscn",
+	"comboio": "res://scenes/comboio.tscn",
 }
 const LOBBY := "res://scenes/lobby.tscn"
 const ACENTO := Color(1.0, 0.62, 0.1)
@@ -103,8 +105,9 @@ func _monta_menu() -> void:
 
 
 func _monta_modos() -> void:
-	_cartao(0.6, 0.22, 0.975, 0.45, "TREINAMENTO", "Campo de tiro com bot parado", "treinamento", _estilo(FUNDO_BOTAO, ACENTO, 12, 3))
-	_cartao(0.6, 0.49, 0.975, 0.72, "8X8", "Mapa estilo Dust 2 · dois sites", "8x8", _estilo(FUNDO_BOTAO, ACENTO, 12, 3))
+	_cartao(0.6, 0.20, 0.975, 0.35, "TREINAMENTO", "Campo de tiro com bot parado", "treinamento", _estilo(FUNDO_BOTAO, ACENTO, 12, 3))
+	_cartao(0.6, 0.37, 0.975, 0.52, "8X8", "Mapa estilo Dust 2 · dois sites", "8x8", _estilo(FUNDO_BOTAO, ACENTO, 12, 3))
+	_cartao(0.6, 0.54, 0.975, 0.69, "COMBOIO", "Caminhão e drone · partida local", "comboio", _estilo(FUNDO_BOTAO, ACENTO, 12, 3))
 	var jogar := _botao("JOGAR", 0.6, 0.745, 0.975, 0.905, _estilo(ACENTO, ACENTO, 12, 0), 40)
 	jogar.add_theme_color_override("font_color", Color(0.1, 0.07, 0.02))
 	jogar.pressed.connect(func() -> void: _entrar(ultimo_modo))

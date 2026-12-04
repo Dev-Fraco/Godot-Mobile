@@ -42,6 +42,11 @@ func time_de(jogador: int) -> int:
 	return _times.get(jogador, -1)
 
 
+## Nome da peça que o jogador carrega agora, ou "" se não carrega nenhuma. Só para mostrar na interface.
+func peca_carregada(jogador: int) -> String:
+	return (_carregando[jogador] as ComboioPeca).nome if _carregando.has(jogador) else ""
+
+
 func atualizar_posicao(jogador: int, pos: Vector3) -> void:
 	if _times.has(jogador):
 		_posicoes[jogador] = pos
